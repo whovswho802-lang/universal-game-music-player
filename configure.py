@@ -456,6 +456,28 @@ class App(tk.Tk):
 
 
 
+
+    def _set_track_text(self, text):
+        self._track_text = text or ""
+        try:
+            self.live_track.delete("all"); self.live_track.create_text(0,17,text=self._track_text,anchor="w",fill=FG,font=("Segoe UI",22,"bold"),tag="txt")
+            self._track_off=0
+        except Exception: pass
+
+    def _marquee_step(self):
+        # scroll long track names left<->right
+        try:
+            w=self.live_track.winfo_width(); bbox=self.live_track.bbox("txt")
+            if bbox and (bbox[2]-bbox[0]) > w:
+                span=(bbox[2]-bbox[0])+60; self._track_off+=3
+                if self._track_off>span: self._track_off=0
+                # simple left-to-right ping
+                pos=(self._track_off % (2*span))
+                pos = pos if pos <= span else (2*span - pos)
+                self.live_track.coords("txt", - (pos), 17)
+        except Exception: pass
+        try: self.after(80, self._marquee_step)
+        except Exception: pass
     def _dash_refresh(self):
 
         try:
@@ -466,7 +488,7 @@ class App(tk.Tk):
 
             status=st.get("status","Ready") or ("Playing" if st.get("playing") else "Ready")
 
-            self.live_track.config(text=track)
+            self._set_track_text(track)
 
             self.live_status.config(text="%s · %s"%(status, os.path.basename(st.get("source","")) or "Universal Music Library"), fg=OK if st.get("playing") else MUTED)
 
