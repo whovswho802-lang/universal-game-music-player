@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.3
+
+- Fix _ThemeMixin attachment order so App._style exists before App() when run with pythonw.exe configure.py or desktop wscript.exe.
+
 ## v1.5.2
 
 - Log update check failures to setup.log.

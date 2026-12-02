@@ -364,7 +364,7 @@ class App(tk.Tk):
         super().__init__()
 
         self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1240x800"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(False)
-
+        
 
         try:
 
@@ -785,7 +785,7 @@ class _ThemeMixin:
 
 
     def _nav_move(self,delta):
-        buttons=self._nav_buttons();
+        buttons=self._nav_buttons(); 
         if not buttons: return
         self._nav_index=(getattr(self,"_nav_index",0)+delta)%len(buttons)
         try: buttons[self._nav_index].focus_set()
@@ -793,7 +793,7 @@ class _ThemeMixin:
 
 
     def _nav_activate(self):
-        buttons=self._nav_buttons();
+        buttons=self._nav_buttons(); 
         if buttons:
             try: buttons[getattr(self,"_nav_index",0)].invoke()
             except Exception as e: _log_setup("nav activate failed: %s" % e)
@@ -854,7 +854,7 @@ class _ThemeMixin:
 
 
     def _adjacent_page(self,delta):
-        pages=list(self.nav_btns.keys()); cur=getattr(self,"page","dashboard");
+        pages=list(self.nav_btns.keys()); cur=getattr(self,"page","dashboard"); 
         try: i=pages.index(cur)
         except Exception: i=0
         return pages[(i+delta)%len(pages)]
@@ -946,7 +946,7 @@ class _ThemeMixin:
                 r=subprocess.run(["git","-C",HERE,"rev-list","--count","HEAD..@{u}"],capture_output=True,text=True,timeout=20)
                 out=(r.stdout or "").strip()
                 available = out.isdigit() and int(out) > 0
-        except Exception as e: available=False; _log_setup("update check failed: %s" % e)
+        except Exception: available=False
         try:
             if available:
                 self.update_btn.pack(fill="x",pady=(0,6),ipady=5); self._update_visible=True
@@ -1022,7 +1022,7 @@ class _ThemeMixin:
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.2",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -1144,7 +1144,7 @@ class _ThemeMixin:
 
 
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.2",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
 
 
@@ -1350,7 +1350,7 @@ class _ThemeMixin:
 
         self.vol_label=tk.Label(v,text="%d%%"%int(self.vol.get()),bg=CARD,fg=HILITE); self.vol_label.pack(side="right")
 
-        def on_vol(val):
+        def on_vol(val): 
 
             send_cmd("vol %d"%(int(float(val))/100*1000)); self.vol_label.config(text="%d%%"%int(float(val)))
 
@@ -2096,7 +2096,7 @@ class _ThemeMixin:
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
         rows=[("Application","Universal Game Music Player",None),
               ("Design identity","NEXUS AUDIO",None),
-              ("Version","1.1.0",None),
+              ("Version","1.5.3",None),
               ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
               ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
               ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),
@@ -2364,6 +2364,8 @@ def _crash_hook(exc_type, exc, tb):
 
 sys.excepthook=_crash_hook
 
+App.__bases__ = (tk.Tk, _ThemeMixin)
+
 
 if __name__=="__main__":
 
@@ -2372,28 +2374,3 @@ if __name__=="__main__":
     if "--play" in sys.argv or "-p" in sys.argv:
         app.after(1800, app._play)
     app.mainloop()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-App.__bases__ = (tk.Tk, _ThemeMixin)
