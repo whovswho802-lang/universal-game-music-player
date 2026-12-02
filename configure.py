@@ -217,28 +217,37 @@ class App(tk.Tk):
 
 
     def check_update(self):
-        # safe update: open Releases + offer git pull
-        url="https://github.com/whovswho802-lang/universal-game-music-player/releases"
-        try: __import__("webbrowser").open(url)
-        except Exception: pass
-        if os.path.isdir(os.path.join(HERE,".git")):
-            try:
-                import subprocess
-                r=subprocess.run(["git","-C",HERE,"pull","--ff-only"],capture_output=True,text=True,timeout=30)
-                msg=(r.stdout+r.stderr).strip()
-                messagebox.showinfo("Update","Opened Releases. git pull output:\n"+(msg or "no changes"))
-                return
-            except Exception as e:
-                messagebox.showwarning("Update","Opened Releases; git pull failed: %s"%e); return
-        # check latest tag via GitHub API
+        # in-app update: git pull --ff-only, NO opening GitHub
         try:
-            import json, urllib.request
-            req=urllib.request.Request("https://api.github.com/repos/whovswho802-lang/universal-game-music-player/tags",headers={"Accept":"application/vnd.github+json"})
-            tags=json.loads(urllib.request.urlopen(req,timeout=10).read())
-            if tags:
-                messagebox.showinfo("Update","Latest GitHub tag: %s"%tags[0].get("name","?")); return
-        except Exception as e: print("tag check failed",e)
-        messagebox.showinfo("Update","Opened Releases page. (Not a git checkout; download new release manually.)")
+            import subprocess
+            if os.path.isdir(os.path.join(HERE,".git")):
+                r=subprocess.run(["git","-C",HERE,"fetch","--quiet"],capture_output=True,text=True,timeout=30)
+                r2=subprocess.run(["git","-C",HERE,"pull","--ff-only"],capture_output=True,text=True,timeout=30)
+                msg=(r2.stdout+r2.stderr).strip() or "up to date"
+                messagebox.showinfo("Update",msg)
+                self._check_update_silent(); return
+        except Exception as e:
+            messagebox.showwarning("Update","In-app update failed: %s"%e); return
+        messagebox.showwarning("Update","Not a git checkout; can't update in-app.")
+
+    def _check_update_silent(self):
+        # show Update button only if an update is available; hide otherwise. in-app only, no GitHub opened.
+        available=False
+        try:
+            import subprocess
+            if os.path.isdir(os.path.join(HERE,".git")):
+                subprocess.run(["git","-C",HERE,"fetch","--quiet"],capture_output=True,timeout=20)
+                r=subprocess.run(["git","-C",HERE,"rev-list","--count","HEAD..@{u}"],capture_output=True,text=True,timeout=20)
+                out=(r.stdout or "").strip()
+                available = out.isdigit() and int(out) > 0
+        except Exception: available=False
+        try:
+            if available:
+                self.update_btn.pack(fill="x",pady=(0,6),ipady=5); self._update_visible=True
+            else:
+                self.update_btn.pack_forget(); self._update_visible=False
+        except Exception: pass
+
     def _custom_titlebar(self):
         bar=tk.Frame(self,bg=BG2,height=30); bar.place(relx=0,rely=0,relwidth=1); bar.pack_propagate(False)
         tk.Label(bar,text="  NEXUS AUDIO",bg=BG2,fg=FG,font=("Segoe UI",9,"bold")).pack(side="left",padx=6)
@@ -250,7 +259,6 @@ class App(tk.Tk):
                 self._restore=self.geometry(); self.geometry("%dx%d+0+0"%(self.winfo_screenwidth(),self.winfo_screenheight())); self._maximized=True
         def close(): self.destroy()
         self._maximized=False
-        tk.Button(bar,text="Update",bg=ACCENT,fg=FG,relief="flat",bd=0,command=self.check_update,cursor="hand2",activebackground=ACCENT2,padx=8).pack(side="right",padx=(0,6))
         tk.Button(bar,text="X",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=close,cursor="hand2",activebackground="#e81123").pack(side="right")
         tk.Button(bar,text="\u25a1",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=maximize,cursor="hand2",activebackground=CARD2).pack(side="right")
         tk.Button(bar,text="\u2013",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=minimize,cursor="hand2",activebackground=CARD2).pack(side="right")
@@ -300,6 +308,10 @@ class App(tk.Tk):
 
         bot=tk.Frame(self.side,bg=BG2); bot.pack(side="bottom",fill="x",padx=12,pady=12)
 
+        # hidden Update button, shown only when an update is available, ABOVE donation
+        self.update_btn=tk.Button(bot,text="Update available",bg=OK,fg="#090910",relief="flat",bd=0,font=("Segoe UI",9,"bold"),activebackground=ACCENT2,cursor="hand2",command=self.check_update)
+        self._update_visible=False
+        self.after(1500,self._check_update_silent)
         tk.Button(bot,text="Buy Me a Coffee",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",9,"bold"),
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
