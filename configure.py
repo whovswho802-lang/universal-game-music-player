@@ -160,7 +160,9 @@ class App(tk.Tk):
 
         super().__init__()
 
-        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(True)  # hide title bar`n        # custom close since no title bar`n        tk.Button(self,text="X",bg=BG,fg=FG,relief="flat",bd=0,command=self.destroy,cursor="hand2").place(relx=0.995,rely=0.01,anchor="ne")
+        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(True)  # hide title bar
+        # custom close since no title bar
+        
 
         try:
 
@@ -192,7 +194,7 @@ class App(tk.Tk):
 
         self._build()
 
-        self.show("dashboard")
+        self.show("dashboard"); self._custom_titlebar()
 
 
 
@@ -212,6 +214,25 @@ class App(tk.Tk):
 
 
 
+
+    def _custom_titlebar(self):
+        bar=tk.Frame(self,bg=BG2,height=30); bar.place(relx=0,rely=0,relwidth=1); bar.pack_propagate(False)
+        tk.Label(bar,text="  NEXUS AUDIO",bg=BG2,fg=FG,font=("Segoe UI",9,"bold")).pack(side="left",padx=6)
+        # window controls
+        def minimize(): self.iconify()
+        def maximize():
+            if self._maximized: self.geometry(self._restore); self._maximized=False
+            else:
+                self._restore=self.geometry(); self.geometry("%dx%d+0+0"%(self.winfo_screenwidth(),self.winfo_screenheight())); self._maximized=True
+        def close(): self.destroy()
+        self._maximized=False
+        tk.Button(bar,text="X",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=close,cursor="hand2",activebackground="#e81123").pack(side="right")
+        tk.Button(bar,text="\u25a1",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=maximize,cursor="hand2",activebackground=CARD2).pack(side="right")
+        tk.Button(bar,text="\u2013",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=minimize,cursor="hand2",activebackground=CARD2).pack(side="right")
+        # drag window
+        def start_move(e): self._drag_x=e.x; self._drag_y=e.y
+        def on_move(e): self.geometry("+%d+%d"%(self.winfo_x()+e.x-self._drag_x, self.winfo_y()+e.y-self._drag_y))
+        bar.bind("<Button-1>",start_move); bar.bind("<B1-Motion>",on_move)
     def _build(self):
 
         # left sidebar
