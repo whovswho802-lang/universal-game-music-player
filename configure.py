@@ -230,6 +230,14 @@ class App(tk.Tk):
                 return
             except Exception as e:
                 messagebox.showwarning("Update","Opened Releases; git pull failed: %s"%e); return
+        # check latest tag via GitHub API
+        try:
+            import json, urllib.request
+            req=urllib.request.Request("https://api.github.com/repos/whovswho802-lang/universal-game-music-player/tags",headers={"Accept":"application/vnd.github+json"})
+            tags=json.loads(urllib.request.urlopen(req,timeout=10).read())
+            if tags:
+                messagebox.showinfo("Update","Latest GitHub tag: %s"%tags[0].get("name","?")); return
+        except Exception as e: print("tag check failed",e)
         messagebox.showinfo("Update","Opened Releases page. (Not a git checkout; download new release manually.)")
     def _custom_titlebar(self):
         bar=tk.Frame(self,bg=BG2,height=30); bar.place(relx=0,rely=0,relwidth=1); bar.pack_propagate(False)
