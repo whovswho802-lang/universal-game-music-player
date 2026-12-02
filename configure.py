@@ -69,7 +69,7 @@ class App(tk.Tk):
             try: self.iconbitmap(APP_ICO)
             except Exception: pass
         self.data=load(); self.page="dashboard"
-        self.font=("Segoe UI Variable","Segoe UI",11)
+        self.font=("Segoe UI",11)
         self._style()
         self._build()
         self.show("dashboard")
@@ -110,7 +110,7 @@ class App(tk.Tk):
         self.main=tk.Frame(self,bg=BG); self.main.pack(side="left",fill="both",expand=True)
         # top bar
         top=tk.Frame(self.main,bg=BG); top.pack(fill="x",padx=22,pady=(16,8))
-        self.title_lbl=tk.Label(top,text="Dashboard",bg=BG,fg=FG,font=("Segoe UI Variable","Segoe UI",20,"bold")); self.title_lbl.pack(side="left")
+        self.title_lbl=tk.Label(top,text="Dashboard",bg=BG,fg=FG,font=("Segoe UI",20,"bold")); self.title_lbl.pack(side="left")
         self.status=tk.Label(top,text="● Playing",bg=CARD,fg=OK,font=("Segoe UI",10,"bold"),padx=10,pady=4); self.status.pack(side="right")
         tk.Button(top,text="⚙ Settings",bg=CARD,fg=FG,relief="flat",bd=0,font=("Segoe UI",10),activebackground=CARD2,command=lambda:self.show("settings"),cursor="hand2").pack(side="right",padx=8)
         # search
@@ -144,7 +144,7 @@ class App(tk.Tk):
         left=tk.Frame(wrap,bg=BG); left.grid(row=0,column=0,sticky="nsew",padx=(0,10)); right=tk.Frame(wrap,bg=BG); right.grid(row=0,column=1,sticky="nsew")
         # hero
         hero=self.card(left,"NOW PLAYING · NEXUS AUDIO ENGINE")
-        tk.Label(hero,text="Your Music Track",bg=CARD,fg=FG,font=("Segoe UI Variable","Segoe UI",22,"bold")).pack(anchor="w",pady=(4,0))
+        tk.Label(hero,text="Your Music Track",bg=CARD,fg=FG,font=("Segoe UI",22,"bold")).pack(anchor="w",pady=(4,0))
         tk.Label(hero,text="Universal Music Library",bg=CARD,fg=MUTED,font=("Segoe UI",11)).pack(anchor="w",pady=(2,8))
         # progress
         bar=tk.Canvas(hero,height=6,bg=CARD2,highlightthickness=0); bar.pack(fill="x",pady=8); bar.create_rectangle(0,0,180,6,fill=ACCENT,outline="")
