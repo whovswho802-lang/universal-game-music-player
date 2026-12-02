@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.1
+## v1.5.0
 
 - Pause + Continue, pause/resume state
 - Atomic `_atomic_write`, `_atomic_json`, `_atomic_copy`, `.bak` backups, tmp + `os.replace`
