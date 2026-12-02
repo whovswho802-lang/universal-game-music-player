@@ -65,9 +65,17 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NEXUSAUDIO.UniversalMusicPlayer")
+        except Exception: pass
         if os.path.exists(APP_ICO):
             try: self.iconbitmap(APP_ICO)
             except Exception: pass
+        try:
+            _ico=tk.PhotoImage(file=os.path.join(HERE,"app-icon.png"))
+            self.iconphoto(True,_ico); self._icon_img=_ico
+        except Exception: pass
         self.data=load(); self.page="dashboard"
         self.font=("Segoe UI",11)
         self._style()
@@ -342,3 +350,4 @@ if __name__=="__main__":
     App().mainloop()
 
 
+
