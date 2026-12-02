@@ -42,11 +42,11 @@ APP_ICO = os.path.join(HERE, "app.ico")
 
 # ---- NEXUS AUDIO palette ----
 
-BG="#090910"; BG2="#12121D"; CARD="#1B1B2B"; CARD2="#222236"
+BG="#000000"; BG2="#1C1C1E"; CARD="#1C1C1E"; CARD2="#2C2C2E"
 
-ACCENT="#7B5CFF"; ACCENT2="#A78BFA"; HILITE="#C4B5FD"; OK="#22D3A6"; WARN="#F5B94C"; BAD="#F87171"
+ACCENT="#0A84FF"; ACCENT2="#5E9EFF"; HILITE="#64D2FF"; OK="#32D74B"; WARN="#FFD60A"; BAD="#FF453A"
 
-FG="#F4F2FF"; MUTED="#A5A3B8"; DISABLED="#666579"; LINE="#2A2940"
+FG="#FFFFFF"; MUTED="#8E8E93"; DISABLED="#636366"; LINE="#38383A"
 
 
 
@@ -908,6 +908,7 @@ class App(tk.Tk):
 if __name__=="__main__":
 
     App().mainloop()
+
 
 
 
