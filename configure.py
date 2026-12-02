@@ -19,8 +19,8 @@ APP_ICO = os.path.join(HERE, "app.ico")
 BG = "#0b0b12"
 PANEL = "#15151f"
 FG = "#f0f0f5"
-ACCENT = "#ff2d78"   # GTA VI neon pink
-ACCENT2 = "#00e5ff"  # neon teal
+ACCENT = "#7B5BF5"   # Stremio-inspired purple (unique app icon, not copied logo)
+ACCENT2 = "#8a7bff"
 
 DEFAULTS = {
     "music_dir": "", "music_dir2": "", "volume": 350, "overlay": True,
@@ -222,3 +222,4 @@ class ConfigureApp(tk.Tk):
 
 if __name__ == "__main__":
     app = ConfigureApp(); app.mainloop()
+
