@@ -160,7 +160,7 @@ class App(tk.Tk):
 
         super().__init__()
 
-        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(True)  # hide title bar
+        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(False)  # keep native title bar + taskbar icon
         # custom close since no title bar
         
 
@@ -908,6 +908,7 @@ class App(tk.Tk):
 if __name__=="__main__":
 
     App().mainloop()
+
 
 
 
