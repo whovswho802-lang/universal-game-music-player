@@ -24,8 +24,8 @@ Write-Host "=== Universal Game Music Player setup ===" -ForegroundColor Cyan
 Write-Host "Root: $root"
 
 # 1. Verify Python 3
-$py = (Get-Command python -ErrorAction SilentlyContinue)?.Source
-if (-not $py) { $py = (Get-Command python3 -ErrorAction SilentlyContinue)?.Source }
+$cmd = Get-Command python -ErrorAction SilentlyContinue; $py = if ($cmd) { $cmd.Source }
+if (-not $py) { $cmd3 = Get-Command python3 -ErrorAction SilentlyContinue; $py = if ($cmd3) { $cmd3.Source } }
 if (-not $py) {
     Write-Host "Python not found. Install Python 3 from https://python.org (tick 'Add python.exe to PATH')." -ForegroundColor Red
     exit 1
@@ -68,3 +68,4 @@ Write-Host ""
 Write-Host "Controls:" 
 Write-Host "  Keyboard: / or Ctrl+Shift+Space play/pause, Ctrl+Shift+Right/] next, Ctrl+Shift+Left/[ prev, Ctrl+Shift+Down stop, Ctrl+Alt+Up/Down volume"
 Write-Host "  Xbox: BACK/LB+RB+A play/pause, LB+RB+Dpad next/prev, LB+RB+START stop, LB+RB+Y local folder 1, LB+RB+B local folder 2, LB+RB+X special"
+
