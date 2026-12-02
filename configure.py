@@ -1022,7 +1022,7 @@ class _ThemeMixin:
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.4",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -1144,7 +1144,7 @@ class _ThemeMixin:
 
 
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.4",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
 
 
@@ -1216,7 +1216,7 @@ class _ThemeMixin:
 
     def _search_focus_in(self,e=None):
 
-        if self.search_var.get()=="Search music…": self.search_var.set("")
+        if self.search_var.get().strip() in ("Search music","Search music.","Search music…"): self.search_var.set("")
 
 
 
@@ -1224,7 +1224,7 @@ class _ThemeMixin:
 
     def _search_focus_out(self,e=None):
 
-        if not self.search_var.get().strip(): self.search_var.set("Search music…"); self._search_changed()
+        if not self.search_var.get().strip(): self.search_var.set("Search music"); self._search_changed()
 
 
 
@@ -1232,7 +1232,7 @@ class _ThemeMixin:
 
     def _search_changed(self,e=None):
 
-        q=self.search_var.get().strip(); self.search_query="" if q=="Search music…" else q
+        q=self.search_var.get().strip(); self.search_query="" if q in ("Search music","Search music.","Search music…") else q
 
         if self.page in ("dashboard","library","local1","local2","special","spotify"): self.show(self.page)
 
@@ -2096,7 +2096,7 @@ class _ThemeMixin:
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
         rows=[("Application","Universal Game Music Player",None),
               ("Design identity","NEXUS AUDIO",None),
-              ("Version","1.5.4",None),
+              ("Version","1.5.3",None),
               ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
               ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
               ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),

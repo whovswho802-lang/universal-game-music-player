@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.5
+
+- Fix search bar placeholder mismatch and clearing.
+- Search now filters Music Library, Local Music, Special Track, Dashboard, and Spotify playlists.
+- Placeholder variants Search music, Search music., Search music… are ignored.
+
 ## v1.5.4
 
 - Functional dashboard actions: Play, Pause, Continue, Play All, Play Special, Play Local 1/2, Refresh, Open Music, Themes, Settings, Game Controls, Spotify.
