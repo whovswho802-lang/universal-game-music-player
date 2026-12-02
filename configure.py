@@ -95,7 +95,7 @@ class App(tk.Tk):
 
         self.nav_btns={}
         items=[("dashboard","Dashboard"),("library","Music Library"),("local1","Local Music 01"),("local2","Local Music 02"),
-               ("special","Special Track"),("game","Game Controls"),("keys","Keyboard Shortcuts"),("settings","Settings")]
+               ("special","Special Track"),("spotify","Spotify"),("game","Game Controls"),("keys","Keyboard Shortcuts"),("settings","Settings")]
         for key,label in items:
             b=tk.Button(self.side,text="  "+label,anchor="w",bg=BG2,fg=MUTED,relief="flat",bd=0,font=("Segoe UI",11),
                         activebackground=CARD,activeforeground=FG,command=lambda k=key:self.show(k),cursor="hand2")
@@ -125,12 +125,12 @@ class App(tk.Tk):
         self.page=page
         for k,b in self.nav_btns.items():
             b.config(bg=CARD if k==page else BG2, fg=FG if k==page else MUTED)
-        titles={"dashboard":"Dashboard","library":"Music Library","local1":"Local Music 01","local2":"Local Music 02","special":"Special Track",
+        titles={"dashboard":"Dashboard","library":"Music Library","local1":"Local Music 01","local2":"Local Music 02","special":"Special Track","spotify":"Spotify",
                 "game":"Game Controls","keys":"Keyboard Shortcuts","settings":"Settings"}
         self.title_lbl.config(text=titles.get(page,page))
         for w in self.content.winfo_children(): w.destroy()
         {"dashboard":self.p_dashboard,"library":self.p_library,"local1":lambda:self.p_folder(1),"local2":lambda:self.p_folder(2),
-         "special":self.p_special,"game":self.p_game,"keys":self.p_keys,"settings":self.p_settings}.get(page,self.p_dashboard)()
+         "special":self.p_special,"spotify":self.p_spotify,"game":self.p_game,"keys":self.p_keys,"settings":self.p_settings}.get(page,self.p_dashboard)()
 
     def card(self,parent,title=None):
         c=tk.Frame(parent,bg=CARD,highlightbackground=LINE,highlightthickness=1); c.pack(fill="x",pady=6)
@@ -199,6 +199,52 @@ class App(tk.Tk):
         f=filedialog.askopenfilename(filetypes=[("MP3","*.mp3")])
         if f: self.data["special_file"]=f; save(self.data); self.show("special")
 
+    def p_spotify(self):
+        c=self.card(self.content,"SPOTIFY")
+        tk.Label(c,text="Connect Spotify to see playlists + control playback.",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=4)
+        tk.Label(c,text="Requires: Spotify Client ID + OAuth + open Spotify app + active device.",bg=CARD,fg=MUTED,font=("Segoe UI",9)).pack(anchor="w")
+        tk.Label(c,text="Playback control requires Spotify Premium. Listing playlists needs playlist-read scopes.",bg=CARD,fg=WARN,font=("Segoe UI",9)).pack(anchor="w",pady=(2,8))
+        r=tk.Frame(c,bg=CARD); r.pack(fill="x",pady=4)
+        tk.Label(r,text="Spotify Client ID",bg=CARD,fg=MUTED,width=16,anchor="w").pack(side="left")
+        self.v_spotify_client=tk.StringVar(value=self._spotify_client()); tk.Entry(r,textvariable=self.v_spotify_client,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat").pack(side="left",fill="x",expand=True)
+        bar=tk.Frame(c,bg=CARD); bar.pack(fill="x",pady=8)
+        tk.Button(bar,text="Connect Spotify",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),command=self._spotify_connect,cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6))
+        tk.Button(bar,text="Refresh playlists",bg=CARD2,fg=FG,relief="flat",bd=0,command=self._spotify_playlists,cursor="hand2",padx=12,pady=6).pack(side="left")
+        self.sp_list=tk.Frame(c,bg=CARD); self.sp_list.pack(fill="x",pady=8)
+        tk.Label(c,text="Separate existing mod: gta6-spotify-radio-mod (VIper + viper.exe). Not merged into local playback.",bg=CARD,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w",pady=(8,0))
+
+    def _spotify_client(self):
+        try:
+            import json
+            return json.load(open(os.path.join(HERE,"spotify-tokens.toml"))).get("client_id","")
+        except Exception:
+            return ""
+
+    def _spotify_connect(self):
+        cid=self.v_spotify_client.get().strip()
+        if not cid: messagebox.showwarning("Spotify","Enter your Spotify Client ID."); return
+        try:
+            import spotify_bridge
+            spotify_bridge.oauth(cid)
+            messagebox.showinfo("Spotify","Authorized! Check redirect. Refresh playlists.")
+        except Exception as e:
+            messagebox.showwarning("Spotify","Connect failed (need OAuth + app + network): %s"%e)
+        self._spotify_playlists()
+
+    def _spotify_playlists(self):
+        for w in self.sp_list.winfo_children(): w.destroy()
+        try:
+            import spotify_bridge
+            tok=spotify_bridge.access_token()
+            if not tok: tk.Label(self.sp_list,text="Not connected.",bg=CARD,fg=MUTED).pack(anchor="w"); return
+            pls=spotify_bridge.playlists(tok)
+            for name,count,uri in pls:
+                r=tk.Frame(self.sp_list,bg=CARD); r.pack(fill="x",pady=2)
+                tk.Label(r,text="%s (%s)"%(name,count),bg=CARD,fg=FG).pack(side="left")
+                tk.Button(r,text="Play",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda u=uri:spotify_bridge.play_playlist(tok,u),cursor="hand2").pack(side="right")
+            if not pls: tk.Label(self.sp_list,text="No playlists.",bg=CARD,fg=MUTED).pack(anchor="w")
+        except Exception as e:
+            tk.Label(self.sp_list,text="Can't list playlists (Premium/OAuth/network): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
     def p_game(self):
         c=self.card(self.content,"XBOX CONTROLLER · XInput")
         tk.Label(c,text="Controller: pads 0–3 · separate process · does NOT block game input",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=4)
@@ -293,4 +339,6 @@ class App(tk.Tk):
         messagebox.showinfo("Saved","settings.toml saved. Restart player.")
 
 if __name__=="__main__":
-    App().mainloop()
+    App().mainloop()
+
+
