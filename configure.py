@@ -666,7 +666,7 @@ class App(tk.Tk):
               ("Playback","Standalone - no game mod - global keyboard + Xbox - always-on-top overlay",None),
               ("Settings","settings.toml - live state.json + cmd.txt",None),
               ("Support","Buy Me a Coffee",("https://buymeacoffee.com/whovswho80g","external")),
-              ("Repository","universal-game-music-player",("https://github.com/whovswho802-lang/universal-game-music-player","external")),
+              ("Discord","Join our Discord",("https://discord.gg/ZhF4tGt67x","external")),("Repository","universal-game-music-player",("https://github.com/whovswho802-lang/universal-game-music-player","external")),
               ("Separate mods","gta6-local-music-mod - gta6-spotify-radio-mod",("https://github.com/whovswho802-lang","external")),
               ("Icon","Unique generated NEXUS AUDIO icon - no copyrighted branding",None),
               ("License","MIT",None)]
@@ -686,6 +686,7 @@ class App(tk.Tk):
         links=tk.Frame(c,bg=CARD); links.pack(fill="x",pady=8)
         def ext(url):
             __import__("webbrowser").open(url)
+        tk.Button(links,text="Discord  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",command=lambda:ext("https://discord.gg/ZhF4tGt67x"),padx=10,pady=5).pack(side="left",padx=(0,6))
         tk.Button(links,text="Support  \u2197",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT2,cursor="hand2",
                   command=lambda:ext("https://buymeacoffee.com/whovswho80g"),padx=10,pady=5).pack(side="left",padx=(0,6))
         tk.Button(links,text="Repository  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",
@@ -885,6 +886,7 @@ class App(tk.Tk):
 if __name__=="__main__":
 
     App().mainloop()
+
 
 
 
