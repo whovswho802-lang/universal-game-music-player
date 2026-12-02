@@ -118,7 +118,7 @@ class App(tk.Tk):
 
         self.nav_btns={}
         items=[("dashboard","Dashboard"),("library","Music Library"),("local1","Local Music 01"),("local2","Local Music 02"),
-               ("special","Special Track"),("spotify","Spotify"),("game","Game Controls"),("keys","Keyboard Shortcuts"),("settings","Settings")]
+               ("special","Special Track"),("spotify","Spotify"),("game","Game Controls"),("keys","Keyboard Shortcuts"),("settings","Settings"),("about","About")]
         for key,label in items:
             b=tk.Button(self.side,text="  "+label,anchor="w",bg=BG2,fg=MUTED,relief="flat",bd=0,font=("Segoe UI",11),
                         activebackground=CARD,activeforeground=FG,command=lambda k=key:self.show(k),cursor="hand2")
@@ -151,11 +151,11 @@ class App(tk.Tk):
         for k,b in self.nav_btns.items():
             b.config(bg=CARD if k==page else BG2, fg=FG if k==page else MUTED)
         titles={"dashboard":"Dashboard","library":"Music Library","local1":"Local Music 01","local2":"Local Music 02","special":"Special Track","spotify":"Spotify",
-                "game":"Game Controls","keys":"Keyboard Shortcuts","settings":"Settings"}
+                "game":"Game Controls","keys":"Keyboard Shortcuts","settings":"Settings","about":"About"}
         self.title_lbl.config(text=titles.get(page,page))
         for w in self.content.winfo_children(): w.destroy()
         {"dashboard":self.p_dashboard,"library":self.p_library,"local1":lambda:self.p_folder(1),"local2":lambda:self.p_folder(2),
-         "special":self.p_special,"spotify":self.p_spotify,"game":self.p_game,"keys":self.p_keys,"settings":self.p_settings}.get(page,self.p_dashboard)()
+         "special":self.p_special,"spotify":self.p_spotify,"game":self.p_game,"keys":self.p_keys,"settings":self.p_settings,"about":self.p_about}.get(page,self.p_dashboard)()
 
     def card(self,parent,title=None):
         c=tk.Frame(parent,bg=CARD,highlightbackground=LINE,highlightthickness=1); c.pack(fill="x",pady=6)
@@ -294,6 +294,27 @@ class App(tk.Tk):
             if not pls: tk.Label(self.sp_list,text="No playlists.",bg=CARD,fg=MUTED).pack(anchor="w")
         except Exception as e:
             tk.Label(self.sp_list,text="Can't list playlists (Premium/OAuth/network): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
+    def p_about(self):
+        c=self.card(self.content,"ABOUT NEXUS AUDIO")
+        rows=[("Application","Universal Game Music Player"),
+              ("Design identity","NEXUS AUDIO"),
+              ("Version","1.1.0"),
+              ("Platform","Windows 10/11 · Python 3 · no extra pip deps"),
+              ("Engine","Windows winmm (MCI) · XInput · GetAsyncKeyState"),
+              ("Sources","Local folder 1 + local folder 2 · MP3 · optional Special track"),
+              ("Spotify","Separate page + pure-stdlib spotify_bridge.py (OAuth PKCE; needs Client ID + Premium to play)"),
+              ("Playback","Standalone · no game mod · global keyboard + Xbox · always-on-top overlay"),
+              ("Settings","settings.toml · live state.json + cmd.txt"),
+              ("Support","Buy Me a Coffee · https://buymeacoffee.com/whovswho80g"),
+              ("Repository","https://github.com/whovswho802-lang/universal-game-music-player"),
+              ("Separate mods","gta6-local-music-mod · gta6-spotify-radio-mod"),
+              ("Icon","Unique generated NEXUS AUDIO icon · no copyrighted branding"),
+              ("License","MIT")]
+        for k,v in rows:
+            r=tk.Frame(c,bg=CARD); r.pack(fill="x",pady=3)
+            tk.Label(r,text=k,bg=CARD,fg=MUTED,font=("Segoe UI",10),width=16,anchor="w").pack(side="left")
+            tk.Label(r,text=v,bg=CARD,fg=FG,font=("Segoe UI",11)).pack(side="left",fill="x",expand=True)
+        tk.Label(c,text="Honest: Tkinter can't do native CSS blur/gradients/120ms easing; approximated. No copyrighted songs/logos bundled.",bg=CARD,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w",pady=(10,0))
     def p_game(self):
         c=self.card(self.content,"XBOX CONTROLLER Â· XInput")
         tk.Label(c,text="Controller: pads 0â€“3 Â· separate process Â· does NOT block game input",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=4)
@@ -389,6 +410,8 @@ class App(tk.Tk):
 
 if __name__=="__main__":
     App().mainloop()
+
+
 
 
 
