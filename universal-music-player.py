@@ -80,7 +80,7 @@ VK = {
 for _ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
     VK[_ch] = ord(_ch)
 
-VK_LCONTROL=0xA2; VK_RCONTROL=0xA3; VK_LSHIFT=0xA0; VK_RSHIFT=0xA1; VK_LALT=0xA4; VK_RALT=0xA5
+VK_LCONTROL=0xA2; VK_RCONTROL=0xA3; VK_LSHIFT=0xA0; VK_RSHIFT=0xA1; VK_LALT=0xA4; VK_RALT=0xA5; VK_F5=0x74
 
 def key_down(vk): return (user32.GetAsyncKeyState(vk) & 0x8000) != 0
 
@@ -233,6 +233,12 @@ def main():
         except Exception as e: log("overlay disabled: %s" % e); root = None; label = None
 
     def on_update(status, track): ov["status"] = status; ov["track"] = track
+    def toggle_overlay():
+        if not root: return
+        try:
+            if root.winfo_viewable(): root.withdraw()
+            else: root.deiconify(); root.attributes("-topmost", True)
+        except Exception: pass
     def render():
         if label:
             st = ov["status"]; tr = ov["track"]; icon = "||" if st == "Paused" else ("*" if st == "Playing" else "")
@@ -249,7 +255,7 @@ def main():
     log("folder1=%s folder2=%s settings=%s" % (MUSIC_DIR, MUSIC_DIR2, os.path.exists(SETTINGS)))
 
     def input_loop():
-        keys = ["play","next","prev","stop","local1","local2","special","volup","voldown"]
+        keys = ["play","next","prev","stop","local1","local2","special","volup","voldown","ovl"]
         prev = {k: False for k in keys}
         while True:
             ctrl = key_down(VK_LCONTROL) or key_down(VK_RCONTROL); shift = key_down(VK_LSHIFT) or key_down(VK_RSHIFT); alt = key_down(VK_LALT) or key_down(VK_RALT)
@@ -264,6 +270,7 @@ def main():
             kb_special = kb_pressed(kb.get("special", []), ctrl, shift, alt)
             kb_volup = kb_pressed(kb.get("volume_up", []), ctrl, shift, alt)
             kb_voldown = kb_pressed(kb.get("volume_down", []), ctrl, shift, alt)
+            kb_overlay_toggle = key_down(VK_F5)
 
             pad_play = pad_pressed(pad, xb.get("play_pause", []), req)
             pad_next = pad_pressed(pad, xb.get("next", []), req)
@@ -285,8 +292,9 @@ def main():
             if special_key and not prev["special"]: player.play_special()
             if kb_volup and not prev["volup"]: player.vol_up()
             if kb_voldown and not prev["voldown"]: player.vol_down()
+            if kb_overlay_toggle and not prev["ovl"]: toggle_overlay()
 
-            prev = {"play": play_key, "next": next_key, "prev": prev_key, "stop": stop_key, "local1": l1, "local2": l2, "special": special_key, "volup": kb_volup, "voldown": kb_voldown}
+            prev = {"play": play_key, "next": next_key, "prev": prev_key, "stop": stop_key, "local1": l1, "local2": l2, "special": special_key, "volup": kb_volup, "voldown": kb_voldown, "ovl": kb_overlay_toggle}
             time.sleep(0.03)
 
     threading.Thread(target=input_loop, daemon=True).start()
