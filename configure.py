@@ -1022,7 +1022,7 @@ class _ThemeMixin:
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.1",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -1144,7 +1144,7 @@ class _ThemeMixin:
 
 
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.1",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
 
 

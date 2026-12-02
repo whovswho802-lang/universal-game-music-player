@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.1
+
+- Remove unused generated icon sources, assets, gen_icon.py, configure-web.py, pp.ico, pp-icon.png, logo.png, source-image.png.
+- Keep 
+exus.ico, 
+exus.png, required launchers, source, settings.toml, .gitignore, .gitattributes, LICENSE, README, CHANGELOG, CONTRIBUTING, SECURITY.
+
 ## v1.5.0
 
 - Pause + Continue, pause/resume state
