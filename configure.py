@@ -126,6 +126,8 @@ class App(tk.Tk):
 
         # bottom
         bot=tk.Frame(self.side,bg=BG2); bot.pack(side="bottom",fill="x",padx=12,pady=12)
+        tk.Button(bot,text="Buy Me a Coffee",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",9,"bold"),
+                  activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
         tk.Label(bot,text="NEXUS AUDIO  v1.1.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -387,6 +389,7 @@ class App(tk.Tk):
 
 if __name__=="__main__":
     App().mainloop()
+
 
 
 
