@@ -144,7 +144,13 @@ class App(tk.Tk):
         self.search.pack(fill="x",ipady=8,padx=(0,0)); self.search.insert(0,"Search music…")
         self.search.bind("<FocusIn>",lambda e:(self.search.delete(0,tk.END) if self.search.get()=="Search music…" else None))
         # content
-        self.content=tk.Frame(self.main,bg=BG); self.content.pack(fill="both",expand=True,padx=22,pady=(4,18))
+        self._cv=tk.Canvas(self.main,bg=BG,highlightthickness=0)
+        self._sb=ttk.Scrollbar(self.main,orient="vertical",command=self._cv.yview); self._cv.configure(yscrollcommand=self._sb.set)
+        self._sb.pack(side="right",fill="y"); self._cv.pack(fill="both",expand=True,padx=22,pady=(4,18))
+        self.content=tk.Frame(self._cv,bg=BG); self._win=self._cv.create_window((0,0),window=self.content,anchor="nw")
+        self.content.bind("<Configure>",lambda e:self._cv.configure(scrollregion=self._cv.bbox("all")))
+        self._cv.bind("<Configure>",lambda e:self._cv.itemconfig(self._win,width=e.width))
+        self._cv.bind_all("<MouseWheel>",lambda e:self._cv.yview_scroll(int(-1*(e.delta/120)),"units"))
 
     def show(self,page):
         self.page=page
