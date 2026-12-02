@@ -1,12 +1,10 @@
-# Universal Game Music Player settings
-music_dir = ""          # local folder 1 (empty = ./music)
-music_dir2 = ""         # local folder 2 (empty = ./music2)
-volume = 350            # 0-1000
-overlay = true          # on-screen always-on-top overlay
-special_file = ""       # empty = music/SPECIAL.mp3
-startup = false         # auto-start at Windows logon
+music_dir = "D:/XCL/music/GTAVI-Channel"
+music_dir2 = ""
+volume = 350
+overlay = true
+special_file = ""
+startup = false
 
-# keyboard bindings (VK-style names; rebindable in configure.py)
 [keyboard]
 play_pause = ["/", "Ctrl+Shift+Space"]
 next = ["Ctrl+Shift+Right", "]"]
@@ -18,7 +16,6 @@ play_local1 = []
 play_local2 = []
 special = []
 
-# Xbox (XInput) combos; require LB+RB + button
 [xbox]
 require_lb_rb = true
 play_pause = ["BACK", "A"]

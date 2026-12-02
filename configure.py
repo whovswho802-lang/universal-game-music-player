@@ -215,6 +215,22 @@ class App(tk.Tk):
 
 
 
+
+    def check_update(self):
+        # safe update: open Releases + offer git pull
+        url="https://github.com/whovswho802-lang/universal-game-music-player/releases"
+        try: __import__("webbrowser").open(url)
+        except Exception: pass
+        if os.path.isdir(os.path.join(HERE,".git")):
+            try:
+                import subprocess
+                r=subprocess.run(["git","-C",HERE,"pull","--ff-only"],capture_output=True,text=True,timeout=30)
+                msg=(r.stdout+r.stderr).strip()
+                messagebox.showinfo("Update","Opened Releases. git pull output:\n"+(msg or "no changes"))
+                return
+            except Exception as e:
+                messagebox.showwarning("Update","Opened Releases; git pull failed: %s"%e); return
+        messagebox.showinfo("Update","Opened Releases page. (Not a git checkout; download new release manually.)")
     def _custom_titlebar(self):
         bar=tk.Frame(self,bg=BG2,height=30); bar.place(relx=0,rely=0,relwidth=1); bar.pack_propagate(False)
         tk.Label(bar,text="  NEXUS AUDIO",bg=BG2,fg=FG,font=("Segoe UI",9,"bold")).pack(side="left",padx=6)
@@ -226,6 +242,7 @@ class App(tk.Tk):
                 self._restore=self.geometry(); self.geometry("%dx%d+0+0"%(self.winfo_screenwidth(),self.winfo_screenheight())); self._maximized=True
         def close(): self.destroy()
         self._maximized=False
+        tk.Button(bar,text="Update",bg=ACCENT,fg=FG,relief="flat",bd=0,command=self.check_update,cursor="hand2",activebackground=ACCENT2,padx=8).pack(side="right",padx=(0,6))
         tk.Button(bar,text="X",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=close,cursor="hand2",activebackground="#e81123").pack(side="right")
         tk.Button(bar,text="\u25a1",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=maximize,cursor="hand2",activebackground=CARD2).pack(side="right")
         tk.Button(bar,text="\u2013",bg=BG2,fg=FG,relief="flat",bd=0,width=5,command=minimize,cursor="hand2",activebackground=CARD2).pack(side="right")
@@ -279,7 +296,7 @@ class App(tk.Tk):
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.1.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.2.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -848,6 +865,7 @@ class App(tk.Tk):
 if __name__=="__main__":
 
     App().mainloop()
+
 
 
 
