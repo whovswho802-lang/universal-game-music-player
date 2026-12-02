@@ -1,5 +1,59 @@
-music-player.log
-__pycache__
+# Python
+__pycache__/
+*.py[cod]
 *.pyc
-state.json
+*.pyo
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+spotify-tokens.toml
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
+# NEXUS runtime data; preserve local files on disk, don't commit generated data
+settings.toml.bak
+settings.toml.tmp
+profiles.json
+profiles.json.bak
+recent.json
+recent.json.bak
+recently_played
+cmd.txt
+cmd.txt.bak
+cmd.txt.tmp
+state.json
+state.json.bak
+state.json.tmp
+setup.log
+music-player.log
+*.log
+*.log.prev
+*.bak
+*.tmp
+.nexus-*
+
+# User media
+music/*.mp3
+music/*.MP3
+music/*.wav
+music/*.flac
+music/*.ogg
+music2/*.mp3
+music2/*.MP3
+music2/*.wav
+music2/*.flac
+music2/*.ogg
+
+# User theme packs; ship only source themes, not generated test packs
+themes/*/
+!themes/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

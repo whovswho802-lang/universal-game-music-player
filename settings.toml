@@ -1,9 +1,10 @@
-music_dir = "D:/XCL/music/GTAVI-Channel"
+music_dir = ""
 music_dir2 = ""
 volume = 350
 overlay = true
 special_file = ""
 startup = false
+theme = "nexus"
 
 [keyboard]
 play_pause = ["/", "Ctrl+Shift+Space"]
@@ -15,6 +16,7 @@ volume_down = ["Ctrl+Alt+Down"]
 play_local1 = []
 play_local2 = []
 special = []
+overlay_toggle = ["F5"]
 
 [xbox]
 require_lb_rb = true

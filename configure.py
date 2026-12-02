@@ -17,6 +17,14 @@ import sys
 import shutil
 
 import tkinter as tk
+import threading
+import importlib.util
+import json
+import re
+import tempfile
+import zipfile
+import time
+import ctypes
 
 from tkinter import ttk, filedialog, messagebox
 
@@ -35,28 +43,107 @@ except ModuleNotFoundError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 SETTINGS = os.path.join(HERE, "settings.toml")
+SETUP_LOG = os.path.join(HERE, "setup.log")
+MUSIC_LOG = os.path.join(HERE, "music-player.log")
+CMD_FILE = os.path.join(HERE, "cmd.txt")
+PROFILES = os.path.join(HERE, "profiles.json")
 
-APP_ICO = os.path.join(HERE, "app.ico")
+
+def _log_setup(msg):
+    try:
+        line = "%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
+        with open(SETUP_LOG, "a", encoding="utf-8") as f: f.write(line)
+    except Exception as e:
+        print("setup.log write failed:", e)
+
+
+def _backup(path):
+    try:
+        if os.path.exists(path):
+            bak = path + ".bak"
+            shutil.copy2(path, bak)
+            return bak
+    except Exception as e:
+        _log_setup("backup failed %s: %s" % (path, e))
+    return None
+
+
+def _atomic_write(path, text):
+    tmp = None
+    try:
+        _backup(path)
+        directory = os.path.dirname(os.path.abspath(path)) or "."
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".nexus-", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        return True
+    except Exception as e:
+        if tmp:
+            try: os.remove(tmp)
+            except Exception: pass
+        _log_setup("atomic write failed %s: %s" % (path, e))
+        return False
+
+
+def _atomic_json(path, data):
+    return _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def _atomic_copy(src, dst):
+    tmp = None
+    try:
+        _backup(dst)
+        directory = os.path.dirname(os.path.abspath(dst)) or "."
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".nexus-", dir=directory)
+        os.close(fd)
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+        return True
+    except Exception as e:
+        if tmp:
+            try: os.remove(tmp)
+            except Exception: pass
+        _log_setup("atomic copy failed %s -> %s: %s" % (src, dst, e))
+        return False
+
+APP_ICO = os.path.join(HERE, "nexus.ico")
+
+THEMES_DIR = os.path.join(HERE, "themes")
+
+THEME_TOKENS = {"base","accent","background","bg","card","card2","surface","raised","text","fg","muted","line","accent2","hover","on-accent","ok","warn","danger","bad","color-bg","color-solid","color-solid-raised","color-text","color-text-2","color-accent","color-accent-hover","color-on-accent","color-ok","color-warn","color-danger","line-strong"}
+
+BUILTIN_THEMES = [
+    {"id":"nexus","name":"NEXUS Dark","colors":{"base":"#12141A","accent":"#1685FF","card":"#1C2029","card2":"#222835","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}},
+    {"id":"dusk","name":"Dusk","colors":{"base":"#11131C","accent":"#7C5CFF","card":"#1A1D2A","card2":"#222637","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#A78BFA","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}},
+    {"id":"ocean","name":"Ocean","colors":{"base":"#071421","accent":"#1685FF","card":"#0E2030","card2":"#152B3F","text":"#F4F2FF","muted":"#A5A3B8","line":"#1D3850","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}}
+]
 
 
 
 # ---- NEXUS AUDIO palette ----
 
-BG="#000000"; BG2="#1C1C1E"; CARD="#1C1C1E"; CARD2="#2C2C2E"
+BG="#12141A"; BG2="#181C24"; CARD="#1C2029"; CARD2="#222835"
 
-ACCENT="#0A84FF"; ACCENT2="#5E9EFF"; HILITE="#64D2FF"; OK="#32D74B"; WARN="#FFD60A"; BAD="#FF453A"
+ACCENT="#1685FF"; ACCENT2="#4AA3FF"; HILITE="#8CC7FF"; OK="#22D3A6"; WARN="#F5B94C"; BAD="#F87171"
 
-FG="#FFFFFF"; MUTED="#8E8E93"; DISABLED="#636366"; LINE="#38383A"
+FG="#F4F2FF"; MUTED="#A5A3B8"; DISABLED="#666579"; LINE="#2A3040"
+
+FONT=("Segoe UI",11); FONT_SMALL=("Segoe UI",9); FONT_CARD=("Segoe UI",13,"bold"); FONT_TITLE=("Segoe UI",20,"bold")
 
 
 
 DEFAULTS = {
 
-    "music_dir":"", "music_dir2":"", "volume":350, "overlay":True, "special_file":"", "startup":False,
+    "music_dir":"", "music_dir2":"", "volume":350, "overlay":True, "special_file":"", "startup":False, "theme":"nexus",
 
     "keyboard":{"play_pause":["/","Ctrl+Shift+Space"],"next":["Ctrl+Shift+Right","]"],"prev":["Ctrl+Shift+Left","["],
 
-        "stop":["Ctrl+Shift+Down"],"volume_up":["Ctrl+Alt+Up"],"volume_down":["Ctrl+Alt+Down"],"play_local1":[],"play_local2":[],"special":[]},
+        "stop":["Ctrl+Shift+Down"],"volume_up":["Ctrl+Alt+Up"],"volume_down":["Ctrl+Alt+Down"],"play_local1":[],"play_local2":[],"special":[],"overlay_toggle":["F5"]},
 
     "xbox":{"require_lb_rb":True,"play_pause":["BACK","A"],"next":["DPAD_RIGHT"],"prev":["DPAD_LEFT"],"stop":["START"],
 
@@ -64,7 +151,7 @@ DEFAULTS = {
 
 }
 
-KB_KEYS=["play_pause","next","prev","stop","volume_up","volume_down","play_local1","play_local2","special"]
+KB_KEYS=["play_pause","next","prev","stop","volume_up","volume_down","play_local1","play_local2","special","overlay_toggle"]
 
 XB_KEYS=["play_pause","next","prev","stop","play_local1","play_local2","special"]
 
@@ -102,7 +189,7 @@ def save(data):
 
     L.append('volume = %d'%int(data.get("volume",350))); L.append('overlay = %s'%("true" if data.get("overlay") else "false"))
 
-    L.append('special_file = "%s"'%esc(data.get("special_file",""))); L.append('startup = %s'%("true" if data.get("startup") else "false")); L.append("")
+    L.append('special_file = "%s"'%esc(data.get("special_file",""))); L.append('startup = %s'%("true" if data.get("startup") else "false")); L.append('theme = "%s"'%esc(data.get("theme","nexus"))); L.append("")
 
     kb=data["keyboard"]; L.append("[keyboard]")
 
@@ -112,7 +199,8 @@ def save(data):
 
     for k in XB_KEYS: L.append('%s = [%s]'%(k,", ".join('"%s"'%esc(x) for x in xb.get(k,[]))))
 
-    open(SETTINGS,"w",encoding="utf-8").write("\n".join(L)+"\n")
+    if not _atomic_write(SETTINGS, "\n".join(L)+"\n"): raise IOError("could not save %s" % SETTINGS)
+    _log_setup("saved settings.toml (%d keys)" % len(L))
 
 
 
@@ -124,9 +212,10 @@ def send_cmd(cmd):
 
     try:
 
-        with open(os.path.join(HERE, "cmd.txt"), "w", encoding="utf-8") as f: f.write(cmd)
+        if not _atomic_write(CMD_FILE, cmd): _log_setup("send_cmd failed: %s" % cmd); return False
+        _log_setup("cmd -> %s" % cmd); return True
 
-    except Exception: pass
+    except Exception as e: _log_setup("send_cmd error %s: %s" % (cmd, e)); return False
 
 
 
@@ -154,15 +243,128 @@ def mp3_count(d):
 
 
 
+class RoundedButton(tk.Canvas):
+
+    def __init__(self, master, text="", command=None, icon=None, active=False, **kwargs):
+
+        self.command=command; self.active=active; self._hover=False
+
+        self.bg_color=kwargs.pop("bg", BG2); self.fg_color=kwargs.pop("fg", MUTED)
+
+        self.active_bg=kwargs.pop("activebackground", ACCENT); self.active_fg=kwargs.pop("activeforeground", FG)
+
+        self.hover_bg=kwargs.pop("hoverbackground", CARD2); self.font=kwargs.pop("font", FONT_SMALL)
+
+        self.radius=kwargs.pop("radius",12); self.text=text; self.icon=icon or ""
+
+        kwargs.setdefault("height",36); kwargs.setdefault("width",160)
+
+        super().__init__(master, highlightthickness=0, bd=0, relief="flat", bg=self.bg_color, cursor="hand2", **kwargs)
+
+        self.bind("<Button-1>",lambda e:self.invoke()); self.bind("<Enter>",self._enter); self.bind("<Leave>",self._leave); self.bind("<Configure>",lambda e:self._draw())
+
+        self._draw()
+
+
+
+    def _format_text(self):
+
+        return (self.icon + "  " + self.text).strip()
+
+
+
+    def _rounded_rect(self,x1,y1,x2,y2,r,**kwargs):
+
+        r=max(1,min(r,(x2-x1)/2,(y2-y1)/2))
+
+        pts=[x1+r,y1,x2-r,y1,x2,y1,x2,y1+r,x2,y2-r,x2,y2,x2-r,y2,x1+r,y2,x1,y2,x1,y2-r,x1,y1+r,x1,y1]
+
+        self.create_polygon(pts,smooth=True,**kwargs)
+
+
+
+    def _draw(self):
+
+        self.delete("all")
+
+        w=max(80,self.winfo_width()); h=max(30,self.winfo_height())
+
+        fill=self.active_bg if self.active else (self.hover_bg if self._hover else self.bg_color)
+
+        fg=self.active_fg if self.active else self.fg_color
+
+        outline=ACCENT if self.active else self.bg_color
+
+        self._rounded_rect(1,1,w-1,h-1,self.radius,fill=fill,outline=outline,width=1)
+
+        self.create_text(12,h//2,text=self._format_text(),fill=fg,font=self.font,anchor="w")
+
+
+
+    def _enter(self,e=None): self._hover=True; self._draw()
+
+
+
+    def _leave(self,e=None): self._hover=False; self._draw()
+
+
+
+    def invoke(self):
+
+        if self.command: self.command()
+
+
+
+    def set_active(self,active): self.active=bool(active); self._draw()
+
+
+
+    def config(self,**kwargs):
+
+        if "command" in kwargs: self.command=kwargs.pop("command")
+
+        if "active" in kwargs: self.active=bool(kwargs.pop("active"))
+
+        if "text" in kwargs: self.text=kwargs.pop("text")
+
+        if "icon" in kwargs: self.icon=kwargs.pop("icon") or ""
+
+        if "bg" in kwargs: self.bg_color=kwargs.pop("bg")
+
+        if "fg" in kwargs: self.fg_color=kwargs.pop("fg")
+
+        if "activebackground" in kwargs: self.active_bg=kwargs.pop("activebackground")
+
+        if "activeforeground" in kwargs: self.active_fg=kwargs.pop("activeforeground")
+
+        if "font" in kwargs: self.font=kwargs.pop("font")
+
+        if kwargs: super().config(**kwargs)
+
+        self._draw()
+
+
+
+    def cget(self,key):
+
+        if key=="text": return self.text
+
+        if key=="bg": return self.bg_color
+
+        if key=="fg": return self.fg_color
+
+        return super().cget(key)
+
+
+
 class App(tk.Tk):
 
     def __init__(self):
 
         super().__init__()
 
-        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(False)  # keep native title bar + taskbar icon
-        # custom close since no title bar
-        
+        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1240x800"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(False)
+
 
         try:
 
@@ -180,7 +382,7 @@ class App(tk.Tk):
 
         try:
 
-            _ico=tk.PhotoImage(file=os.path.join(HERE,"app-icon.png"))
+            _ico=tk.PhotoImage(file=os.path.join(HERE,"nexus.png"))
 
             self.iconphoto(True,_ico); self._icon_img=_ico
 
@@ -188,13 +390,481 @@ class App(tk.Tk):
 
         self.data=load(); self.page="dashboard"
 
-        self.font=("Segoe UI",11)
+        self.font=FONT
 
         self._style()
 
         self._build()
 
-        self.show("dashboard"); self._custom_titlebar()
+        self.protocol("WM_DELETE_WINDOW",self._on_close)
+
+
+
+        self._start_embedded_player()
+
+
+
+        self.show("dashboard")
+
+
+
+        self._setup_controller()
+        _log_setup("NEXUS AUDIO ready; controller + keyboard navigation enabled")
+
+
+
+    def _start_embedded_player(self):
+
+
+
+        path=os.path.join(HERE,"universal-music-player.py"); spec=importlib.util.spec_from_file_location("nexus_embedded_player",path); module=importlib.util.module_from_spec(spec); sys.modules[spec.name]=module; spec.loader.exec_module(module); self._player_module=module
+
+
+
+        self._overlay_label=None; self._overlay=None; self._build_overlay()
+
+
+
+        threading.Thread(target=module.main,kwargs={"overlay":False,"external_app":self,"external_overlay_label":self._overlay_label},daemon=True).start()
+
+
+
+
+
+    def _build_overlay(self):
+
+
+
+        try:
+
+            if not self._player_module.OVERLAY: return
+
+
+
+            self._overlay=tk.Toplevel(self); self._overlay.overrideredirect(True); self._overlay.attributes("-topmost",True); self._overlay.attributes("-alpha",0.85); self._overlay.configure(bg="black"); self._overlay.geometry("520x60+%d+20"%(self.winfo_screenwidth()-540)); self._overlay_label=tk.Label(self._overlay,text="Music ready",fg="white",bg="black",font=("Segoe UI",14,"bold"),anchor="w",justify="left",wraplength=500); self._overlay_label.pack(fill="both",expand=True,padx=10,pady=8)
+
+        except Exception: self._overlay=None; self._overlay_label=None
+
+
+
+    def _on_close(self):
+
+
+
+        try: send_cmd("__quit__")
+
+        except Exception: pass
+
+        try:
+
+            import ctypes; ctypes.windll.winmm.mciSendStringW("close music",None,0,0)
+
+        except Exception: pass
+
+        try: self.destroy()
+
+        except Exception: pass
+
+        os._exit(0)
+
+
+
+def _parse_color(value):
+
+    if not isinstance(value,str) or len(value)>40: return None
+
+    s=value.strip(); m=re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})",s)
+
+    if m:
+
+        h=m.group(1); h="".join(c+c for c in h) if len(h)<=4 else h; return (int(h[0:2],16),int(h[2:4],16),int(h[4:6],16))
+
+    m=re.fullmatch(r"rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)(?:\s*[,/]\s*[\d.]+)?\s*\)",s,re.I)
+
+    if m:
+
+        try: return tuple(max(0,min(255,int(float(m.group(i))))) for i in (1,2,3))
+
+        except Exception: return None
+
+    return None
+
+
+
+def _mix(c,to,t):
+
+    return tuple(int(c[i]+(to[i]-c[i])*t) for i in range(3))
+
+
+
+def _hex(c): return "#%02X%02X%02X"%(c[0],c[1],c[2])
+
+class _ThemeMixin:
+
+
+
+
+
+    def _apply_theme(self,name=None):
+
+
+
+        global BG,BG2,CARD,CARD2,ACCENT,ACCENT2,HILITE,FG,MUTED,DISABLED,LINE,OK,WARN,BAD
+
+        name=name or self.data.get("theme","nexus"); theme=self._find_theme(name); colors=theme.get("colors",{}) if theme else {}; defaults=BUILTIN_THEMES[0]["colors"]; c={**defaults,**colors}
+
+
+
+        def color(*names,fallback=None):
+
+            for n in names:
+
+                if n in c and _parse_color(c[n]): return _parse_color(c[n])
+
+            return _parse_color(fallback) if fallback else None
+
+
+
+        base=color("base","background","bg","color-bg",fallback=defaults["base"]); card=color("card","surface","color-solid",fallback=defaults["card"]); raised=color("card2","raised","color-solid-raised",fallback=defaults["card2"]); accent=color("accent","color-accent",fallback=defaults["accent"]); accent2=color("accent2","hover","color-accent-hover",fallback=_mix(accent,(255,255,255),0.18)); text=color("text","fg","color-text",fallback=defaults["text"]); muted=color("muted","color-text-2",fallback=defaults["muted"]); line=color("line","line-strong",fallback=defaults["line"]); ok=color("ok","color-ok",fallback=defaults["ok"]); warn=color("warn","color-warn",fallback=defaults["warn"]); bad=color("danger","bad","color-danger",fallback=defaults["danger"])
+
+
+
+        BG=_hex(base); BG2=_hex(_mix(base,(255,255,255),0.04)); CARD=_hex(card); CARD2=_hex(raised); ACCENT=_hex(accent); ACCENT2=_hex(accent2); HILITE=_hex(_mix(accent,(255,255,255),0.55)); FG=_hex(text); MUTED=_hex(muted); DISABLED=_hex(_mix(muted,(0,0,0),0.35)); LINE=_hex(line); OK=_hex(ok); WARN=_hex(warn); BAD=_hex(bad)
+
+
+
+        try: self.configure(bg=BG)
+
+        except Exception as e: _log_setup("theme configure failed: %s" % e)
+
+        self._apply_titlebar_color(BG,FG,LINE)
+
+        for w in (getattr(self,"side",None),getattr(self,"main",None),getattr(self,"content",None),getattr(self,"_cv",None)):
+
+            try: w.configure(bg=BG2 if w is getattr(self,"side",None) else BG)
+
+            except Exception: pass
+
+
+
+    def _toggle_overlay(self,force=None):
+        try:
+            ov=getattr(self,"_overlay",None)
+            if ov is None or not ov.winfo_exists(): return False
+            if force is True:
+                ov.deiconify(); visible=True
+            elif force is False:
+                ov.withdraw(); visible=False
+            else:
+                if ov.winfo_viewable(): ov.withdraw(); visible=False
+                else: ov.deiconify(); visible=True
+            ov.attributes("-topmost",visible)
+            _log_setup("overlay %s" % ("shown" if visible else "hidden"))
+            return visible
+        except Exception as e:
+            _log_setup("overlay toggle failed: %s" % e); return False
+
+
+    def _apply_titlebar_color(self,color=None,text=None,border=None):
+        try:
+            self.update_idletasks()
+            hwnd=ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+            dwm=ctypes.windll.dwmapi
+            def colorref(c):
+                r,g,b=_parse_color(c or BG) or (0x12,0x14,0x1A)
+                return ctypes.c_uint(int(r)|(int(g)<<8)|(int(b)<<16))
+            attrs=((34,border or LINE),(35,color or BG),(36,text or FG))
+            for attr,c in attrs:
+                value=colorref(c)
+                dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd),ctypes.c_uint(attr),ctypes.byref(value),ctypes.c_uint(4))
+        except Exception as e:
+            _log_setup("title bar color failed: %s" % e)
+
+
+    def _find_theme(self,name):
+
+
+
+        for theme in self._load_theme_packs():
+
+            if theme.get("id")==name or theme.get("name")==name: return theme
+
+        return BUILTIN_THEMES[0]
+
+
+
+    def _load_theme_packs(self):
+
+
+
+        packs=[*BUILTIN_THEMES]
+
+        os.makedirs(THEMES_DIR,exist_ok=True)
+
+        for root,dirs,files in os.walk(THEMES_DIR):
+
+            if "theme.json" in files:
+
+                try:
+
+                    with open(os.path.join(root,"theme.json"),encoding="utf-8") as f: data=json.load(f)
+
+                    if data.get("format",1)!=1: continue
+
+                    for theme in data.get("themes",[]):
+
+                        if isinstance(theme,dict) and theme.get("id") and theme.get("name"): packs.append(theme)
+
+                except Exception as e: _log_setup("theme pack load failed: %s" % e)
+
+
+
+        return packs
+
+
+
+    def _apply_theme_by_name(self,name):
+
+
+
+        self.data["theme"]=name; save(self.data); self._apply_theme(name); self._style(); self.show(self.page)
+
+
+
+    def _add_theme_pack(self):
+
+
+
+        source=filedialog.askdirectory(title="Choose theme pack folder")
+
+        if not source:
+
+            z=filedialog.askopenfilename(title="Choose theme pack zip",filetypes=[("Theme packs","*.zip")])
+
+            if not z: return
+
+            with tempfile.TemporaryDirectory() as tmp:
+
+                try:
+
+                    with zipfile.ZipFile(z) as zf:
+
+                        for member in zf.namelist():
+
+                            if member.startswith("/") or ".." in member.replace("\\","/").split("/"): raise ValueError("unsafe zip path")
+
+                        zf.extractall(tmp)
+
+                    self._install_theme_pack(tmp)
+
+                except Exception as e: messagebox.showwarning("Theme","Invalid theme pack: %s"%e); return
+
+        else: self._install_theme_pack(source)
+
+        self.show("themes")
+
+
+
+    def _install_theme_pack(self,source):
+
+
+
+        theme_json=os.path.join(source,"theme.json"); found=None
+
+        if os.path.exists(theme_json): found=source
+
+        else:
+
+            for root,dirs,files in os.walk(source):
+
+                if "theme.json" in files: found=root; break
+
+        if not found: raise ValueError("no theme.json found")
+
+        with open(os.path.join(found,"theme.json"),encoding="utf-8") as f: data=json.load(f)
+
+        if data.get("format",1)!=1 or not isinstance(data.get("themes"),list): raise ValueError("format must be 1 with themes list")
+
+        name=re.sub(r"[^A-Za-z0-9._ -]+","",str(data.get("name","theme"))).strip() or "theme"; dest=os.path.join(THEMES_DIR,name); os.makedirs(THEMES_DIR,exist_ok=True)
+
+        if os.path.exists(dest): shutil.rmtree(dest)
+
+        shutil.copytree(found,dest); messagebox.showinfo("Theme","Installed %s"%name)
+
+
+
+    def _profile_snapshot(self,name):
+        return {"id":name, "name":name, "created":int(time.time()), "data":dict(self.data)}
+
+
+    def _load_profiles(self):
+        try:
+            if os.path.exists(PROFILES):
+                data=json.load(open(PROFILES,encoding="utf-8"))
+                return data if isinstance(data,list) else []
+        except Exception as e: _log_setup("profiles load failed: %s" % e)
+        return []
+
+
+    def profile_save(self,name):
+        name=(name or "Profile").strip() or "Profile"; profiles=[p for p in self._load_profiles() if p.get("id")!=name]; profiles.append(self._profile_snapshot(name))
+        if not _atomic_json(PROFILES,profiles): raise IOError("could not save profile")
+        _log_setup("profile saved: %s" % name); return True
+
+
+    def profile_apply(self,name):
+        for p in self._load_profiles():
+            if p.get("id")==name or p.get("name")==name:
+                data=p.get("data",{}); self.data.update(data); save(self.data); send_cmd("reload"); _log_setup("profile applied: %s" % name); return True
+        _log_setup("profile not found: %s" % name); return False
+
+
+    def _setup_valid(self):
+        try:
+            dirs = [self.data.get("music_dir",""), self.data.get("music_dir2","")]
+            for d in dirs:
+                if d and os.path.isdir(d):
+                    if any(f.lower().endswith((".mp3",".wav",".ogg",".flac")) for f in os.listdir(d)): return True
+            sp = self.data.get("special_file","") or (os.path.join(dirs[0],"SPECIAL.mp3") if dirs[0] else "")
+            if sp and os.path.isfile(sp): return True
+        except Exception as e: _log_setup("setup check failed: %s" % e)
+        return False
+
+
+    def _play(self):
+        if not self._setup_valid():
+            _log_setup("Play blocked: setup invalid")
+            messagebox.showwarning("Play", "Add a music folder with audio (or SPECIAL.mp3) before Play.")
+            return False
+        if not send_cmd("play_all"): return False
+        _log_setup("Play started")
+        return True
+
+
+    def _pause(self):
+        _log_setup("Pause")
+        return send_cmd("pause")
+
+
+    def _continue(self):
+        _log_setup("Continue")
+        return send_cmd("resume")
+
+
+    def _setup_controller(self):
+        try:
+            self.bind("<Key-Return>", lambda e: self._nav_activate())
+            self.bind("<Escape>", lambda e: self._nav_back())
+            self.bind("<Left>", lambda e: self._nav_move(-1))
+            self.bind("<Right>", lambda e: self._nav_move(1))
+            self.bind("<Up>", lambda e: self._nav_move(-1))
+            self.bind("<Down>", lambda e: self._nav_move(1))
+            self.bind("<Prior>", lambda e: self._scroll(-1))
+            self.bind("<Next>", lambda e: self._scroll(1))
+            self.bind("<F5>", lambda e: self._toggle_overlay())
+            kb=self.data.get("keyboard",{}) if isinstance(self.data,dict) else {}
+            for key in kb.get("overlay_toggle",[]) or []:
+                seq=str(key).strip()
+                if not seq: continue
+                seq=seq.replace("Ctrl+","Control-").replace("Alt+","Alt-").replace("Shift+","Shift-").replace("Space","space")
+                try: self.bind("<%s>"%seq,lambda e:self._toggle_overlay())
+                except Exception as e: _log_setup("overlay keybind failed %s: %s"%(key,e))
+        except Exception as e: _log_setup("controller keyboard bind failed: %s" % e)
+        self._nav_index=0
+        self._pad_prev=set()
+        try:
+            self._hints=tk.Label(self,text="Controller: D-pad/LS navigate · A activate · B back · LB/RB page · LT/RT scroll · right-stick scroll",bg=BG2,fg=MUTED,font=FONT_SMALL,anchor="w")
+            self._hints.pack(fill="x",side="bottom")
+        except Exception as e: _log_setup("controller hints failed: %s" % e)
+        self._poll_controller()
+
+
+    def _nav_buttons(self):
+        try: return [b for b in self.nav_btns.values() if b.winfo_exists()]
+        except Exception: return []
+
+
+    def _nav_move(self,delta):
+        buttons=self._nav_buttons();
+        if not buttons: return
+        self._nav_index=(getattr(self,"_nav_index",0)+delta)%len(buttons)
+        try: buttons[self._nav_index].focus_set()
+        except Exception: pass
+
+
+    def _nav_activate(self):
+        buttons=self._nav_buttons();
+        if buttons:
+            try: buttons[getattr(self,"_nav_index",0)].invoke()
+            except Exception as e: _log_setup("nav activate failed: %s" % e)
+
+
+    def _nav_back(self):
+        try: self.show("dashboard")
+        except Exception: pass
+
+
+    def _scroll(self,amount):
+        try: self._cv.yview_scroll(amount,"units")
+        except Exception: pass
+
+
+    def _poll_controller(self):
+        try:
+            xinput=ctypes.windll.xinput1_4.XInputGetState
+        except Exception:
+            try: xinput=ctypes.windll.xinput9_1_0.XInputGetState
+            except Exception: xinput=None
+        if xinput is not None:
+            try:
+                class _Pad(ctypes.Structure):
+                    _fields_=[("wButtons",ctypes.c_ushort),("lt",ctypes.c_ubyte),("rt",ctypes.c_ubyte),("lx",ctypes.c_short),("ly",ctypes.c_short),("rx",ctypes.c_short),("ry",ctypes.c_short)]
+                class _State(ctypes.Structure): _fields_=[("packet",ctypes.c_ulong),("gamepad",_Pad)]
+                st=_State(); pad=None
+                for i in range(4):
+                    if xinput(i,ctypes.byref(st))==0: pad=st.gamepad; break
+                if pad is not None:
+                    pressed=set()
+                    w=pad.wButtons
+                    if (w&0x0001) or pad.ly>12000: pressed.add("up")
+                    if (w&0x0002) or pad.ly < -12000: pressed.add("down")
+                    if (w&0x0004) or pad.lx < -12000: pressed.add("left")
+                    if (w&0x0008) or pad.lx>12000: pressed.add("right")
+                    if w&0x1000: pressed.add("a")
+                    if w&0x2000: pressed.add("b")
+                    if w&0x0100: pressed.add("lb")
+                    if w&0x0200: pressed.add("rb")
+                    if pad.lt>30: pressed.add("lt")
+                    if pad.rt>30: pressed.add("rt")
+                    if pad.ry>12000: self._scroll(-1)
+                    if pad.ry < -12000: self._scroll(1)
+                    new=pressed-getattr(self,"_pad_prev",set())
+                    if "up" in new or "left" in new: self._nav_move(-1)
+                    if "down" in new or "right" in new: self._nav_move(1)
+                    if "a" in new: self._nav_activate()
+                    if "b" in new: self._nav_back()
+                    if "lb" in new: self.show(self._adjacent_page(-1))
+                    if "rb" in new: self.show(self._adjacent_page(1))
+                    if "lt" in new: self._scroll(-3)
+                    if "rt" in new: self._scroll(3)
+                    self._pad_prev=pressed
+            except Exception as e: _log_setup("controller poll failed: %s" % e)
+        try: self.after(60,self._poll_controller)
+        except Exception: pass
+
+
+    def _adjacent_page(self,delta):
+        pages=list(self.nav_btns.keys()); cur=getattr(self,"page","dashboard");
+        try: i=pages.index(cur)
+        except Exception: i=0
+        return pages[(i+delta)%len(pages)]
+
+
+    def _open_theme_folder(self):
+
+
+
+        os.makedirs(THEMES_DIR,exist_ok=True); os.startfile(THEMES_DIR)
 
 
 
@@ -206,15 +876,47 @@ class App(tk.Tk):
 
         except Exception: pass
 
-        s.configure(".",background=BG,foreground=FG,fieldbackground=CARD)
+        s.configure(".",background=BG,foreground=FG,fieldbackground=CARD,font=FONT)
 
-        s.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=FG)
+        s.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=FG,arrowcolor=MUTED,bordercolor=LINE)
 
-        s.configure("TScale",background=BG,troughcolor=CARD2)
-        s.configure("Treeview",background=CARD,foreground=FG,fieldbackground=CARD,rowheight=26,borderwidth=0,font=("Segoe UI",10))
-        s.configure("Treeview.Heading",background=CARD2,foreground=ACCENT,relief="flat",font=("Segoe UI",10,"bold"),borderwidth=0)
+        s.configure("TScale",background=ACCENT,troughcolor=CARD2,bordercolor=CARD2,lightcolor=ACCENT,darkcolor=ACCENT)
+
+
+
+        s.configure("Horizontal.TScale",background=ACCENT,troughcolor=CARD2,bordercolor=CARD2,lightcolor=ACCENT,darkcolor=ACCENT)
+
+
+
+        s.map("Horizontal.TScale",background=[("active",ACCENT2)],troughcolor=[("active",CARD2)])
+
+
+
+        s.configure("TButton",background=CARD2,foreground=FG,bordercolor=LINE,focuscolor=ACCENT,relief="flat",padding=8,font=FONT_SMALL)
+
+
+
+        s.map("TButton",background=[("active",ACCENT)],foreground=[("active",FG)])
+
+
+
+        s.configure("TScrollbar",background=CARD2,troughcolor=BG,bordercolor=BG,arrowcolor=MUTED,relief="flat")
+
+
+
+        s.configure("Treeview",background=CARD,fieldbackground=CARD,foreground=FG,bordercolor=LINE,rowheight=28,font=FONT)
+
+
+
+        s.configure("Treeview.Heading",background=CARD2,foreground=ACCENT,font=FONT_SMALL,relief="flat")
+
+
+
         s.map("Treeview",background=[("selected",ACCENT)],foreground=[("selected",FG)])
-        s.configure("Treeview",bordercolor=LINE)
+
+
+
+        self._apply_theme()
 
 
 
@@ -270,7 +972,7 @@ class App(tk.Tk):
         def start_move(e): self._drag_x=e.x; self._drag_y=e.y
         def on_move(e): self.geometry("+%d+%d"%(self.winfo_x()+e.x-self._drag_x, self.winfo_y()+e.y-self._drag_y))
         bar.bind("<Button-1>",start_move); bar.bind("<B1-Motion>",on_move)
-    def _build(self):
+    def _build_old(self):
 
         # left sidebar
 
@@ -362,17 +1064,229 @@ class App(tk.Tk):
 
 
 
+    def _build(self):
+
+
+
+        self.side=tk.Frame(self,bg=BG2,width=188); self.side.pack(side="left",fill="y"); self.side.pack_propagate(False)
+
+
+
+        logo=tk.Frame(self.side,bg=BG2); logo.pack(fill="x",padx=14,pady=(16,12))
+
+
+
+        tk.Label(logo,text="♪",bg=ACCENT,fg=FG,font=("Segoe UI",16,"bold"),width=3,height=1).pack(side="left")
+
+
+
+        lt=tk.Frame(logo,bg=BG2); lt.pack(side="left",padx=8)
+
+
+
+        tk.Label(lt,text="NEXUS",bg=BG2,fg=FG,font=("Segoe UI",12,"bold")).pack(anchor="w")
+
+
+
+        tk.Label(lt,text="AUDIO",bg=BG2,fg=ACCENT2,font=FONT_SMALL).pack(anchor="w")
+
+
+
+        tk.Label(self.side,text="UNIVERSAL MUSIC PLAYER",bg=BG2,fg=MUTED,font=("Segoe UI",8)).pack(anchor="w",padx=14,pady=(0,10))
+
+
+
+
+
+        self.nav_btns={}
+
+
+
+        items=[("dashboard","Dashboard","⌂"),("library","Music Library","♫"),("local1","Local Music 01","▦"),("local2","Local Music 02","▦"),
+
+               ("special","Special Track","★"),("spotify","Spotify","♬"),("game","Game Controls","✦"),("keys","Keyboard Shortcuts","⌨"),("themes","Themes","◐"),("settings","Settings","⚙"),("about","About","ⓘ")]
+
+
+
+        for key,label,icon in items:
+
+
+
+            b=RoundedButton(self.side,text=label,icon=icon,command=lambda k=key:self.show(k),bg=BG2,fg=MUTED,activebackground=ACCENT,activeforeground=FG,font=FONT_SMALL,height=36,width=158)
+
+
+
+            b.pack(fill="x",padx=10,pady=2); self.nav_btns[key]=b
+
+
+
+
+
+        bot=tk.Frame(self.side,bg=BG2); bot.pack(side="bottom",fill="x",padx=10,pady=10)
+
+
+
+        self.update_btn=tk.Button(bot,text="Update available",bg=OK,fg="#090910",relief="flat",bd=0,font=FONT_SMALL,activebackground=ACCENT2,cursor="hand2",command=self.check_update)
+
+
+
+        self._update_visible=False
+
+
+
+        self.after(1500,self._check_update_silent)
+
+
+
+        tk.Button(bot,text="Buy Me a Coffee",bg=ACCENT,fg=FG,relief="flat",bd=0,font=FONT_SMALL,
+
+                  activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
+
+
+
+        tk.Label(bot,text="NEXUS AUDIO  v1.2.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+
+
+
+        tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
+
+
+
+
+
+
+
+        self.main=tk.Frame(self,bg=BG); self.main.pack(side="left",fill="both",expand=True)
+
+
+
+        top=tk.Frame(self.main,bg=BG); top.pack(fill="x",padx=18,pady=(14,8)); top.columnconfigure(1,weight=1)
+
+
+
+        self.title_lbl=tk.Label(top,text="Dashboard",bg=BG,fg=FG,font=FONT_TITLE); self.title_lbl.grid(row=0,column=0,sticky="w",padx=(0,14))
+
+
+
+        self.search_var=tk.StringVar(value="Search music…")
+
+
+
+        self.search=tk.Entry(top,textvariable=self.search_var,bg=CARD,fg=FG,insertbackground=ACCENT,relief="flat",font=FONT,highlightthickness=1,highlightbackground=LINE,highlightcolor=ACCENT)
+
+
+
+        self.search.grid(row=0,column=1,sticky="ew",ipady=8); self.search.bind("<FocusIn>",self._search_focus_in); self.search.bind("<FocusOut>",self._search_focus_out); self.search.bind("<KeyRelease>",self._search_changed); self.search_query=""
+
+
+
+        settings_btn=tk.Button(top,text="⚙ Settings",bg=CARD,fg=FG,relief="flat",bd=0,font=FONT_SMALL,activebackground=CARD2,command=lambda:self.show("settings"),cursor="hand2",padx=12,pady=8)
+
+
+
+        settings_btn.grid(row=0,column=2,sticky="e",padx=8)
+
+
+
+        self.status=tk.Label(top,text="● Ready",bg=CARD,fg=OK,font=FONT_SMALL,padx=10,pady=8); self.status.grid(row=0,column=3,sticky="e")
+
+
+
+        self._cv=tk.Canvas(self.main,bg=BG,highlightthickness=0)
+
+
+
+        self._sb=ttk.Scrollbar(self.main,orient="vertical",command=self._cv.yview); self._cv.configure(yscrollcommand=self._sb.set)
+
+
+
+        self._sb.pack(side="right",fill="y"); self._cv.pack(fill="both",expand=True,padx=18,pady=(4,18))
+
+
+
+        self.content=tk.Frame(self._cv,bg=BG); self._win=self._cv.create_window((0,0),window=self.content,anchor="nw")
+
+
+
+        self.content.bind("<Configure>",self._on_content_configure); self._cv.bind("<Configure>",self._on_canvas_configure); self._cv.bind_all("<MouseWheel>",self._on_mousewheel)
+
+
+
+
+
+    def _search_focus_in(self,e=None):
+
+        if self.search_var.get()=="Search music…": self.search_var.set("")
+
+
+
+
+
+    def _search_focus_out(self,e=None):
+
+        if not self.search_var.get().strip(): self.search_var.set("Search music…"); self._search_changed()
+
+
+
+
+
+    def _search_changed(self,e=None):
+
+        q=self.search_var.get().strip(); self.search_query="" if q=="Search music…" else q
+
+        if self.page in ("dashboard","library","local1","local2","special","spotify"): self.show(self.page)
+
+
+
+
+
+    def _on_content_configure(self,e=None):
+
+        self._cv.configure(scrollregion=self._cv.bbox("all")); self._set_scrollbar()
+
+
+
+
+
+    def _on_canvas_configure(self,e=None):
+
+        self._cv.itemconfig(self._win,width=e.width); self._set_scrollbar()
+
+
+
+
+
+    def _set_scrollbar(self):
+
+        bbox=self._cv.bbox("all") or (0,0,0,0)
+
+        if bbox[3]-bbox[1] > self._cv.winfo_height()+1: self._sb.pack(side="right",fill="y")
+
+        else: self._sb.pack_forget()
+
+
+
+
+
+    def _on_mousewheel(self,e):
+
+        if self._sb.winfo_ismapped(): self._cv.yview_scroll(int(-1*(e.delta/120)),"units"); return "break"
+
+
+
+
+
     def show(self,page):
 
         self.page=page
 
         for k,b in self.nav_btns.items():
 
-            b.config(bg=CARD if k==page else BG2, fg=FG if k==page else MUTED)
+            b.set_active(k==page)
 
         titles={"dashboard":"Dashboard","library":"Music Library","local1":"Local Music 01","local2":"Local Music 02","special":"Special Track","spotify":"Spotify",
 
-                "game":"Game Controls","keys":"Keyboard Shortcuts","settings":"Settings","about":"About"}
+                "game":"Game Controls","keys":"Keyboard Shortcuts","themes":"Themes","settings":"Settings","about":"About"}
 
         self.title_lbl.config(text=titles.get(page,page))
 
@@ -380,23 +1294,23 @@ class App(tk.Tk):
 
         {"dashboard":self.p_dashboard,"library":self.p_library,"local1":lambda:self.p_folder(1),"local2":lambda:self.p_folder(2),
 
-         "special":self.p_special,"spotify":self.p_spotify,"game":self.p_game,"keys":self.p_keys,"settings":self.p_settings,"about":self.p_about}.get(page,self.p_dashboard)()
+         "special":self.p_special,"spotify":self.p_spotify,"game":self.p_game,"keys":self.p_keys,"themes":self.p_themes,"settings":self.p_settings,"about":self.p_about}.get(page,self.p_dashboard)()
 
 
 
     def card(self,parent,title=None):
 
-        c=tk.Frame(parent,bg=CARD,highlightbackground=LINE,highlightthickness=1); c.pack(fill="x",pady=6)
+        c=tk.Frame(parent,bg=CARD,highlightbackground=LINE,highlightthickness=1); c.pack(fill="both",expand=True,pady=8)
 
-        if title: tk.Label(c,text=title.upper(),bg=CARD,fg=ACCENT2,font=("Segoe UI",9,"bold")).pack(anchor="w",padx=14,pady=(12,4))
+        if title: tk.Label(c,text=title.upper(),bg=CARD,fg=ACCENT2,font=FONT_SMALL).pack(anchor="w",padx=16,pady=(12,6))
 
-        inner=tk.Frame(c,bg=CARD); inner.pack(fill="both",expand=True,padx=14,pady=(0,12)); return inner
+        inner=tk.Frame(c,bg=CARD); inner.pack(fill="both",expand=True,padx=16,pady=(0,14)); return inner
 
 
 
     # ---- pages ----
 
-    def p_dashboard(self):
+    def _dashboard_old(self):
 
         wrap=tk.Frame(self.content,bg=BG); wrap.pack(fill="both",expand=True)
 
@@ -426,7 +1340,7 @@ class App(tk.Tk):
 
         b("⏮",lambda:send_cmd("prev")).pack(side="left",padx=4)
 
-        self.play_btn=b("⏯",lambda:send_cmd("toggle"),big=True); self.play_btn.pack(side="left",padx=4)
+        self.play_btn=b("⏯",lambda:send_cmd("toggle"),big=True); self.play_btn.pack(side="left",padx=4); b("Pause",lambda:self._pause()).pack(side="left",padx=4); b("Continue",lambda:self._continue()).pack(side="left",padx=4)
 
         b("⏭",lambda:send_cmd("next")).pack(side="left",padx=4); b("⏹",lambda:send_cmd("stop")).pack(side="left",padx=4)
 
@@ -436,7 +1350,7 @@ class App(tk.Tk):
 
         self.vol_label=tk.Label(v,text="%d%%"%int(self.vol.get()),bg=CARD,fg=HILITE); self.vol_label.pack(side="right")
 
-        def on_vol(val): 
+        def on_vol(val):
 
             send_cmd("vol %d"%(int(float(val))/100*1000)); self.vol_label.config(text="%d%%"%int(float(val)))
 
@@ -456,29 +1370,283 @@ class App(tk.Tk):
 
 
 
+    def p_dashboard(self):
 
-    def _set_track_text(self, text):
-        self._track_text = text or ""
-        try:
-            self.live_track.delete("all"); self.live_track.create_text(0,17,text=self._track_text,anchor="w",fill=FG,font=("Segoe UI",22,"bold"),tag="txt")
-            self._track_off=0
-        except Exception: pass
 
-    def _marquee_step(self):
-        # scroll long track names left<->right
-        try:
-            w=self.live_track.winfo_width(); bbox=self.live_track.bbox("txt")
-            if bbox and (bbox[2]-bbox[0]) > w:
-                span=(bbox[2]-bbox[0])+60; self._track_off+=3
-                if self._track_off>span: self._track_off=0
-                # simple left-to-right ping
-                pos=(self._track_off % (2*span))
-                pos = pos if pos <= span else (2*span - pos)
-                self.live_track.coords("txt", - (pos), 17)
-        except Exception: pass
-        try: self.after(80, self._marquee_step)
-        except Exception: pass
+
+        wrap=tk.Frame(self.content,bg=BG); wrap.pack(fill="both",expand=True)
+
+
+
+        wrap.columnconfigure(0,weight=3); wrap.columnconfigure(1,weight=2); wrap.rowconfigure(0,weight=3); wrap.rowconfigure(1,weight=2)
+
+
+
+        left=tk.Frame(wrap,bg=BG); left.grid(row=0,column=0,sticky="nsew",padx=(0,10)); right=tk.Frame(wrap,bg=BG); right.grid(row=0,column=1,sticky="nsew")
+
+
+
+        hero=self.card(left,"NOW PLAYING · NEXUS AUDIO ENGINE"); hero.columnconfigure(1,weight=1)
+
+
+
+        art_frame=tk.Frame(hero,bg=CARD2,width=176,height=176,highlightbackground=LINE,highlightthickness=1); art_frame.grid(row=0,column=0,rowspan=3,sticky="nw",padx=(0,16),pady=(2,10)); art_frame.pack_propagate(False)
+
+
+
+        self.album_art=tk.Label(art_frame,text="♪",bg=CARD2,fg=ACCENT,font=("Segoe UI",64,"bold"),anchor="center"); self.album_art.pack(fill="both",expand=True); self._art_img=None
+
+
+
+        info=tk.Frame(hero,bg=CARD); info.grid(row=0,column=1,sticky="nsew")
+
+
+
+        self.live_track=tk.Label(info,text="—",bg=CARD,fg=FG,font=FONT_TITLE,wraplength=420,justify="left"); self.live_track.pack(anchor="w",pady=(4,0))
+
+
+
+        self.live_status=tk.Label(info,text="Universal Music Library",bg=CARD,fg=MUTED,font=FONT,wraplength=420,justify="left"); self.live_status.pack(anchor="w",pady=(4,8))
+
+
+
+        self.bar=tk.Canvas(hero,height=8,bg=CARD2,highlightthickness=0); self.bar.grid(row=1,column=1,sticky="ew",pady=8); self.bar.create_line(4,4,4,4,fill=ACCENT,width=8,capstyle=tk.ROUND,joinstyle=tk.ROUND,smooth=True,tags="fill")
+
+
+
+        self.live_times=tk.Frame(hero,bg=CARD); self.live_times.grid(row=2,column=1,sticky="ew"); self.t_left=tk.Label(self.live_times,text="0:00",bg=CARD,fg=MUTED,font=FONT_SMALL); self.t_left.pack(side="left"); self.t_right=tk.Label(self.live_times,text="0:00",bg=CARD,fg=MUTED,font=FONT_SMALL); self.t_right.pack(side="right")
+
+
+
+        ctl=tk.Frame(hero,bg=CARD); ctl.grid(row=3,column=0,columnspan=2,sticky="ew",pady=(12,4)); ctl.columnconfigure(0,weight=1); ctl.columnconfigure(4,weight=1)
+
+
+
+        def b(text,cmd,big=False):
+
+
+
+            return tk.Button(ctl,text=text,bg=ACCENT if big else CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",18 if big else 13,"bold"),
+
+                             width=5 if big else 4,height=2,activebackground=ACCENT2,command=cmd,cursor="hand2")
+
+
+
+        prev_btn=b("⏮",lambda:send_cmd("prev")); prev_btn.grid(row=0,column=1,padx=5)
+
+
+
+        self.play_btn=b("⏯",lambda:send_cmd("toggle"),big=True); self.play_btn.grid(row=0,column=2,padx=5)
+
+
+
+        next_btn=b("⏭",lambda:send_cmd("next")); next_btn.grid(row=0,column=3,padx=5); stop_btn=b("⏹",lambda:send_cmd("stop")); stop_btn.grid(row=0,column=4,padx=5,sticky="w")
+
+
+
+        v=tk.Frame(hero,bg=CARD); v.grid(row=4,column=0,columnspan=2,sticky="ew",pady=(8,0)); tk.Label(v,text="Volume",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(side="left")
+
+
+
+        self.vol=tk.DoubleVar(value=int(self.data.get("volume",350))/1000*100); self.vol_label=tk.Label(v,text="%d%%"%int(self.vol.get()),bg=CARD,fg=HILITE,font=FONT_SMALL); self.vol_label.pack(side="right")
+
+
+
+        def on_vol(val):
+
+            v=int(float(val)); send_cmd("vol %d"%(v/100*1000)); self.vol_label.config(text="%d%%"%v)
+
+
+
+        ttk.Scale(v,from_=0,to=100,orient="horizontal",variable=self.vol,style="Horizontal.TScale",length=200,command=on_vol).pack(side="left",padx=10,fill="x",expand=True)
+
+
+
+        # compact control-panel status cards
+
+
+
+        r=self.card(right,"CONTROL PANEL"); self.cp={}; r.columnconfigure(0,weight=1); r.columnconfigure(1,weight=1)
+
+
+
+        keys=["CURRENT SOURCE","MUSIC 01","MUSIC 02","SPECIAL TRACK","VOLUME","AUDIO STATUS","TRACKS"]
+
+
+
+        for i,k in enumerate(keys):
+
+
+
+            cell=tk.Frame(r,bg=CARD2,highlightbackground=LINE,highlightthickness=1); cell.grid(row=i//2,column=i%2,sticky="nsew",padx=4,pady=4)
+
+
+
+            tk.Label(cell,text="●",bg=CARD2,fg=ACCENT if k!="AUDIO STATUS" else OK,font=FONT_SMALL).pack(anchor="ne",padx=8,pady=(6,0))
+
+
+
+            tk.Label(cell,text=k,bg=CARD2,fg=MUTED,font=("Segoe UI",8,"bold")).pack(anchor="w",padx=10,pady=(0,2))
+
+
+
+            lbl=tk.Label(cell,text="—",bg=CARD2,fg=FG,font=FONT_SMALL,wraplength=150,justify="left"); lbl.pack(anchor="w",padx=10,pady=(0,8)); self.cp[k]=lbl
+
+
+
+
+
+        # use available space: recently played, library, local music, special tracks
+
+
+
+        extra=tk.Frame(wrap,bg=BG); extra.grid(row=1,column=0,columnspan=2,sticky="nsew",pady=(12,0)); extra.columnconfigure(0,weight=1); extra.columnconfigure(1,weight=1); extra.columnconfigure(2,weight=1); extra.columnconfigure(3,weight=1)
+
+
+
+        self.recent_lbl=self._small_card(extra,0,"RECENTLY PLAYED","♫","No recent tracks yet")
+
+
+
+        self.library_count=self._small_card(extra,1,"MUSIC LIBRARY","▦","0 tracks")
+
+
+
+        self.local_count=self._small_card(extra,2,"LOCAL MUSIC","♪","Local 01 · Local 02")
+
+
+
+        self.special_lbl=self._small_card(extra,3,"SPECIAL TRACKS","★","No special track")
+
+
+
+        self._dash_refresh()
+
+
+
+
+
+    def _small_card(self,parent,col,title,icon,value):
+
+
+
+        c=tk.Frame(parent,bg=CARD,highlightbackground=LINE,highlightthickness=1); c.grid(row=0,column=col,sticky="nsew",padx=5,pady=4)
+
+
+
+        tk.Label(c,text=icon,bg=CARD,fg=ACCENT,font=("Segoe UI",18,"bold")).pack(anchor="w",padx=14,pady=(12,4)); tk.Label(c,text=title,bg=CARD,fg=ACCENT2,font=FONT_SMALL).pack(anchor="w",padx=14)
+
+
+
+        lbl=tk.Label(c,text=value,bg=CARD,fg=FG,font=FONT_SMALL,wraplength=180,justify="left"); lbl.pack(anchor="w",padx=14,pady=(4,12)); return lbl
+
+
+
+
+
     def _dash_refresh(self):
+
+
+
+        try:
+
+
+
+            st=read_state(); track=st.get("track","") or "No track"; status=st.get("status","Ready") or ("Playing" if st.get("playing") else "Ready")
+
+
+
+            self.live_track.config(text=track); self.live_status.config(text="%s · %s"%(status, os.path.basename(st.get("source","")) or "Universal Music Library"),fg=OK if st.get("playing") else MUTED); self.play_btn.config(text="⏸" if st.get("playing") else "⏯")
+
+
+
+            self.status.config(text="● Playing" if st.get("playing") else "● Ready",fg=OK if st.get("playing") else MUTED)
+
+
+
+            pos=int(st.get("position_ms",0) or 0); dur=int(st.get("duration_ms",0) or 0); self.t_left.config(text=_fmt_ms(pos)); self.t_right.config(text=_fmt_ms(dur))
+
+
+
+            w=self.bar.winfo_width(); frac=max(0.0,min(1.0,(pos/dur) if dur>0 else 0.0)); self.bar.coords("fill",4,4,max(4,int((w-4)*frac)),4); self.bar.itemconfig("fill",fill=ACCENT)
+
+
+
+            self.cp["CURRENT SOURCE"].config(text=os.path.basename(st.get("source","")) or "—"); self.cp["MUSIC 01"].config(text=self.data.get("music_dir") or "./music"); self.cp["MUSIC 02"].config(text=self.data.get("music_dir2") or "./music2")
+
+
+
+            self.cp["SPECIAL TRACK"].config(text="enabled" if st.get("track") else "—"); self.cp["VOLUME"].config(text="%d / 1000"%int(st.get("volume",350))); self.cp["AUDIO STATUS"].config(text="MCI %s · XInput ready"%("playing" if st.get("playing") else "ready")); self.cp["TRACKS"].config(text=str(st.get("tracks",0)))
+
+
+
+            music_dir=self.data.get("music_dir") or os.path.join(HERE,"music"); music_dir2=self.data.get("music_dir2") or os.path.join(HERE,"music2"); count1=mp3_count(music_dir); count2=mp3_count(music_dir2)
+
+
+
+            recent=st.get("recently_played") or st.get("recent") or []; recent_text=track if st.get("track") else "No recent tracks yet"
+
+
+
+            if isinstance(recent,list) and recent:
+
+                first=recent[0]; recent_text=first.get("track") or first.get("title") or first.get("name") or str(first) if isinstance(first,dict) else str(first)
+
+
+
+            self.recent_lbl.config(text=recent_text); self.library_count.config(text="%d tracks"%(count1+count2)); self.local_count.config(text="Local 01 · %d    Local 02 · %d"%(count1,count2))
+
+
+
+            sp=self.data.get("special_file") or st.get("special_file") or os.path.join(HERE,"music","SPECIAL.mp3"); self.special_lbl.config(text=os.path.basename(sp) if os.path.exists(sp) else "No special track"); self._set_album_art(st)
+
+
+
+        except Exception: pass
+
+
+
+        if self.page=="dashboard":
+
+
+
+            try: self.after(250,self._dash_refresh)
+
+
+
+            except Exception: pass
+
+
+
+
+
+    def _set_album_art(self,st):
+
+
+
+        path=st.get("artwork") or st.get("art_path") or st.get("album_art") or st.get("cover") or ""
+
+
+
+        if path and os.path.exists(path) and path.lower().endswith((".png",".gif")):
+
+
+
+            try:
+
+                img=tk.PhotoImage(file=path); factor=max(1,max(img.width()//176,img.height()//176)); img=img.subsample(factor,factor); self._art_img=img; self.album_art.config(image=img,text=""); return
+
+            except Exception: pass
+
+
+
+        self._art_img=None; self.album_art.config(image="",text="♪")
+
+
+
+
+
+    def _dash_refresh_old(self):
 
         try:
 
@@ -488,7 +1656,7 @@ class App(tk.Tk):
 
             status=st.get("status","Ready") or ("Playing" if st.get("playing") else "Ready")
 
-            self._set_track_text(track)
+            self.live_track.config(text=track)
 
             self.live_status.config(text="%s · %s"%(status, os.path.basename(st.get("source","")) or "Universal Music Library"), fg=OK if st.get("playing") else MUTED)
 
@@ -524,6 +1692,24 @@ class App(tk.Tk):
 
 
 
+    def scan_mp3(self,d):
+
+        try: return sorted(os.path.join(d,x) for x in os.listdir(d) if x.lower().endswith(".mp3") and os.path.isfile(os.path.join(d,x)))
+
+        except Exception: return []
+
+
+
+
+
+    def _matches(self,name):
+
+        q=getattr(self,"search_query","").strip().lower(); return not q or q in name.lower()
+
+
+
+
+
     def p_library(self):
 
         self.p_folder(1); self.p_folder(2); self.p_special()
@@ -531,6 +1717,108 @@ class App(tk.Tk):
 
 
     def p_folder(self,n):
+
+
+
+        d=self.data.get("music_dir" if n==1 else "music_dir2") or os.path.join(HERE,"music" if n==1 else "music2")
+
+
+
+        c=self.card(self.content,"MUSIC 0%d · %s"%(n,"PRIMARY" if n==1 else "SECONDARY")); c.pack(fill="both",expand=True)
+
+
+
+        tk.Label(c,text=d,bg=CARD,fg=MUTED,font=("Segoe UI",10),wraplength=700,justify="left").pack(anchor="w",pady=(2,8))
+
+
+
+        bar=tk.Frame(c,bg=CARD); bar.pack(fill="x",pady=4)
+
+
+
+        def browse():
+
+
+
+            p=filedialog.askdirectory()
+
+
+
+            if p:
+
+                self.data["music_dir" if n==1 else "music_dir2"]=p; save(self.data); send_cmd("reload"); send_cmd("refresh"); self.show("local%d"%n)
+
+
+
+        def add():
+
+
+
+            os.makedirs(d,exist_ok=True); files=filedialog.askopenfilenames(filetypes=[("MP3","*.mp3")]); n2=0
+
+
+
+            for f in files:
+
+
+
+                if f.lower().endswith(".mp3"):
+
+                    shutil.copy(f,os.path.join(d,os.path.basename(f))); n2+=1
+
+
+
+            messagebox.showinfo("Add music","Copied %d MP3(s)"%n2); send_cmd("reload"); send_cmd("refresh"); self.show("local%d"%n)
+
+
+
+        def refresh(): send_cmd("refresh"); self.show("local%d"%n)
+
+
+
+        def play_all(): send_cmd("play_all_in_folder "+d)
+
+
+
+        for txt,cmd in [("Browse",browse),("Add Music",add),("Scan / Refresh",refresh)]:
+
+
+
+            tk.Button(bar,text=txt,bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10),activebackground=ACCENT,command=cmd,cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6))
+
+
+
+        tk.Button(bar,text="Play All",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),command=play_all,cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6))
+
+
+
+        all_tracks=self.scan_mp3(d); tracks=[p for p in all_tracks if self._matches(os.path.basename(p))]; shown=tracks[:200]
+
+
+
+        tk.Label(c,text="● Connected · %d MP3 tracks · showing %d%s"%(len(all_tracks),len(shown)," · filtered" if len(tracks)!=len(all_tracks) else ""),bg=CARD,fg=OK,font=("Segoe UI",10)).pack(anchor="w",pady=(8,0))
+
+
+
+        if not shown: tk.Label(c,text="No MP3 tracks match. Add MP3s or clear search.",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=8)
+
+
+
+        for path in shown:
+
+
+
+            row=tk.Frame(c,bg=CARD2); row.pack(fill="x",pady=2); tk.Label(row,text=os.path.basename(path),bg=CARD2,fg=FG,font=("Segoe UI",10),anchor="w").pack(side="left",fill="x",expand=True,padx=8,pady=5)
+
+
+
+            tk.Button(row,text="Play",bg=ACCENT,fg=FG,relief="flat",bd=0,command=lambda p=path:send_cmd("play_file "+p),cursor="hand2",padx=10,pady=4).pack(side="right",padx=6,pady=3)
+
+
+
+
+
+    def _p_folder_old(self,n):
 
         d=self.data.get("music_dir" if n==1 else "music_dir2") or os.path.join(HERE,"music" if n==1 else "music2")
 
@@ -560,13 +1848,13 @@ class App(tk.Tk):
 
             tk.Button(bar,text=txt,bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10),activebackground=ACCENT,command=cmd,cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6))
 
-        tk.Button(bar,text="Play All",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),command=lambda:None,cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6))
+        tk.Button(bar,text="Play All",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),command=lambda:send_cmd("play_all_in_folder "+d),cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6))
 
         tk.Label(c,text="● Connected · %d MP3 tracks"%mp3_count(d),bg=CARD,fg=OK,font=("Segoe UI",10)).pack(anchor="w",pady=(8,0))
 
 
 
-    def p_special(self):
+    def _p_special_old(self):
 
         c=self.card(self.content,"SPECIAL TRACK")
 
@@ -580,11 +1868,33 @@ class App(tk.Tk):
 
         tk.Button(c,text="Browse",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._pick_special(),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=8)
 
+    def p_special(self):
+
+
+
+        c=self.card(self.content,"SPECIAL TRACK"); sp=self.data.get("special_file") or os.path.join(HERE,"music","SPECIAL.mp3"); ready=os.path.exists(sp) and self._matches(os.path.basename(sp))
+
+
+
+        c.config(highlightbackground=ACCENT,highlightthickness=1); tk.Label(c,text=sp,bg=CARD,fg=HILITE,font=("Segoe UI",11),wraplength=700,justify="left").pack(anchor="w",pady=4)
+
+
+
+        tk.Label(c,text="Status: %s"%("ready" if ready else "add a SPECIAL.mp3 or set a file"),bg=CARD,fg=OK if ready else MUTED,font=("Segoe UI",10)).pack(anchor="w")
+
+
+
+        bar=tk.Frame(c,bg=CARD); bar.pack(anchor="w",pady=8); tk.Button(bar,text="Browse",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._pick_special(),cursor="hand2",padx=10,pady=5).pack(side="left",padx=(0,6)); tk.Button(bar,text="Play Special",bg=ACCENT,fg=FG,relief="flat",bd=0,command=lambda:send_cmd("special"),cursor="hand2",padx=10,pady=5).pack(side="left")
+
+
+
+
+
     def _pick_special(self):
 
         f=filedialog.askopenfilename(filetypes=[("MP3","*.mp3")])
 
-        if f: self.data["special_file"]=f; save(self.data); self.show("special")
+        if f: self.data["special_file"]=f; save(self.data); send_cmd("reload"); send_cmd("refresh"); self.show("special")
 
 
 
@@ -616,7 +1926,7 @@ class App(tk.Tk):
 
 
 
-    def _spotify_client(self):
+    def _spotify_client_old(self):
 
         try:
 
@@ -627,6 +1937,36 @@ class App(tk.Tk):
         except Exception:
 
             return ""
+
+
+
+    def _spotify_client(self):
+
+
+
+        try:
+
+
+
+            import tomllib
+
+
+
+            with open(os.path.join(HERE,"spotify-tokens.toml"),"rb") as f: data=tomllib.load(f)
+
+
+
+            return data.get("client_id","")
+
+
+
+        except Exception:
+
+
+
+            return ""
+
+
 
 
 
@@ -652,7 +1992,7 @@ class App(tk.Tk):
 
 
 
-    def _spotify_playlists(self):
+    def _spotify_playlists_old(self):
 
         for w in self.sp_list.winfo_children(): w.destroy()
 
@@ -680,44 +2020,120 @@ class App(tk.Tk):
 
             tk.Label(self.sp_list,text="Can't list playlists (Premium/OAuth/network): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
 
+    def _spotify_playlists(self):
+
+
+
+        for w in self.sp_list.winfo_children(): w.destroy()
+
+
+
+        try:
+
+
+
+            import spotify_bridge; tok=spotify_bridge.access_token()
+
+
+
+            if not tok: tk.Label(self.sp_list,text="Not connected. Connect Spotify first.",bg=CARD,fg=MUTED).pack(anchor="w"); return
+
+
+
+            pls=spotify_bridge.playlists(tok); q=getattr(self,"search_query","").lower()
+
+
+
+            for name,count,uri in pls:
+
+
+
+                if q and q not in name.lower(): continue
+
+
+
+                r=tk.Frame(self.sp_list,bg=CARD2); r.pack(fill="x",pady=2); tk.Label(r,text="%s (%s)"%(name,count),bg=CARD2,fg=FG).pack(side="left",fill="x",expand=True,padx=8,pady=4); tk.Button(r,text="Play",bg=ACCENT,fg=FG,relief="flat",bd=0,command=lambda u=uri:self._spotify_play(u),cursor="hand2",padx=10,pady=4).pack(side="right",padx=6,pady=3)
+
+
+
+            if not pls: tk.Label(self.sp_list,text="No playlists.",bg=CARD,fg=MUTED).pack(anchor="w")
+
+
+
+        except Exception as e:
+
+
+
+            tk.Label(self.sp_list,text="Can't list playlists (OAuth/network/active device): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
+
+
+
+
+
+    def _spotify_play(self,uri):
+
+
+
+        try:
+
+
+
+            import spotify_bridge; tok=spotify_bridge.access_token(); spotify_bridge.play_playlist(tok,uri); messagebox.showinfo("Spotify","Playlist sent to active Spotify device.")
+
+
+
+        except Exception as e:
+
+
+
+            messagebox.showwarning("Spotify","Playback failed (need Premium + active device): %s"%e)
+
+
+
+
+
     def p_about(self):
-        # clean neat About page
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
-        DISCORD="https://discord.gg/ZhF4tGt67x"
-        REPO="https://github.com/whovswho802-lang/universal-game-music-player"
-        BMC="https://buymeacoffee.com/whovswho80g"
+        rows=[("Application","Universal Game Music Player",None),
+              ("Design identity","NEXUS AUDIO",None),
+              ("Version","1.1.0",None),
+              ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
+              ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
+              ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),
+              ("Spotify","Separate page + pure-stdlib spotify_bridge.py (OAuth PKCE; needs Client ID + Premium to play)",None),
+              ("Playback","Standalone - no game mod - global keyboard + Xbox - always-on-top overlay",None),
+              ("Settings","settings.toml - live state.json + cmd.txt",None),
+              ("Support","Buy Me a Coffee",("https://buymeacoffee.com/whovswho80g","external")),
+              ("Discord","Join our Discord",("https://discord.gg/ZhF4tGt67x","external")),("Repository","universal-game-music-player",("https://github.com/whovswho802-lang/universal-game-music-player","external")),
+              ("Separate mods","gta6-local-music-mod - gta6-spotify-radio-mod",("https://github.com/whovswho802-lang","external")),
+              ("Icon","Unique generated NEXUS AUDIO icon - no copyrighted branding",None),
+              ("License","MIT",None)]
 
-        hdr=tk.Frame(c,bg=CARD); hdr.pack(fill="x",pady=(4,10))
-        tk.Label(hdr,text="NEXUS AUDIO",bg=CARD,fg=ACCENT,font=("Segoe UI",18,"bold italic")).pack(side="left")
-        tk.Label(hdr,text="Universal Game Music Player",bg=CARD,fg=MUTED,font=("Segoe UI",11)).pack(side="left",padx=10)
-        tk.Label(hdr,text="v1.2.0",bg=CARD2,fg=HILITE,font=("Segoe UI",10,"bold"),padx=8,pady=3).pack(side="right")
+        tk.Label(c,text="ABOUT",bg=CARD,fg=ACCENT2,font=("Segoe UI",9,"bold")).pack(anchor="w",pady=(4,6))
 
-        rows=[("Application","Universal Game Music Player"),
-              ("Design identity","NEXUS AUDIO"),
-              ("Version","1.2.0"),
-              ("Platform","Windows 10/11 - Python 3 - no extra pip deps"),
-              ("Engine","winmm MCI - XInput - GetAsyncKeyState"),
-              ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track"),
-              ("Playback","Standalone - no game mod - global keyboard + Xbox - always-on-top overlay - live dashboard"),
-              ("Spotify","Separate page + spotify_bridge.py (needs Client ID + Premium to play)"),
-              ("Settings","settings.toml - state.json + cmd.txt"),
-              ("Update","In-app git pull - shown only if update available"),
-              ("License","MIT")]
-
+        # proper table: ttk.Treeview, two columns
         tree=ttk.Treeview(c,columns=("value",),show="tree headings",height=len(rows))
         tree.heading("#0",text="Property",anchor="w"); tree.heading("value",text="Details",anchor="w")
-        tree.column("#0",width=200,anchor="w",stretch=False); tree.column("value",anchor="w",stretch=True)
-        for k,v in rows: tree.insert("","end",text=k,values=(v,))
-        tree.pack(fill="x",pady=6)
+        tree.column("#0",width=190,anchor="w",stretch=False); tree.column("value",anchor="w",stretch=True)
+        for k,v,link in rows:
+            disp = v + ("  \u2197" if link else "")
+            tree.insert("","end",text=k,values=(disp,))
+        tree.pack(fill="x",pady=4)
 
+        # redirection (external links)
         links=tk.Frame(c,bg=CARD); links.pack(fill="x",pady=8)
-        def ext(url): __import__("webbrowser").open(url)
-        def linkbtn(text,url):
-            tk.Button(links,text=text,bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),
-                      activebackground=ACCENT,cursor="hand2",command=lambda u=url:ext(u),padx=10,pady=6).pack(side="left",padx=(0,6))
-        linkbtn("Buy Me a Coffee",BMC); linkbtn("Discord",DISCORD); linkbtn("Repository",REPO)
+        def ext(url):
+            __import__("webbrowser").open(url)
+        tk.Button(links,text="Discord  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",command=lambda:ext("https://discord.gg/ZhF4tGt67x"),padx=10,pady=5).pack(side="left",padx=(0,6))
+        tk.Button(links,text="Support  \u2197",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT2,cursor="hand2",
+                  command=lambda:ext("https://buymeacoffee.com/whovswho80g"),padx=10,pady=5).pack(side="left",padx=(0,6))
+        tk.Button(links,text="Repository  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",
+                  command=lambda:ext("https://github.com/whovswho802-lang/universal-game-music-player"),padx=10,pady=5).pack(side="left",padx=(0,6))
+        tk.Button(links,text="Separate mods  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",
+                  command=lambda:ext("https://github.com/whovswho802-lang"),padx=10,pady=5).pack(side="left",padx=(0,6))
 
-
+        tk.Label(c,text="Honest: Tkinter can't do native CSS blur/gradients/120ms easing; approximated. No copyrighted songs/logos bundled.",
+                 bg=CARD,fg=DISABLED,font=("Segoe UI",8),wraplength=600,justify="left").pack(anchor="w",pady=(8,0))
 
     def p_game(self):
 
@@ -743,7 +2159,7 @@ class App(tk.Tk):
 
         defaults={"play_pause":["/","Ctrl+Shift+Space"],"next":["Ctrl+Shift+Right","]"],"prev":["Ctrl+Shift+Left","["],"stop":["Ctrl+Shift+Down"],
 
-                  "volume_up":["Ctrl+Alt+Up"],"volume_down":["Ctrl+Alt+Down"],"play_local1":[],"play_local2":[],"special":[]}
+                  "volume_up":["Ctrl+Alt+Up"],"volume_down":["Ctrl+Alt+Down"],"play_local1":[],"play_local2":[],"special":[],"overlay_toggle":["F5"]}
 
         kb=self.data["keyboard"]
 
@@ -783,9 +2199,41 @@ class App(tk.Tk):
 
         save(self.data)
 
+        send_cmd("reload")
+
+
+
         if conflicts: messagebox.showwarning("Conflict","Duplicate binding(s): %s"%", ".join(set(conflicts)))
 
-        else: messagebox.showinfo("Saved","Keyboard saved + conflicts checked.")
+        else: messagebox.showinfo("Saved","Keyboard saved + applied.")
+
+
+
+    def p_themes(self):
+
+
+
+        c=self.card(self.content,"THEMES · Recompia-style packs"); current=self.data.get("theme","nexus"); packs=self._load_theme_packs()
+
+
+
+        bar=tk.Frame(c,bg=CARD); bar.pack(fill="x",pady=(0,8)); tk.Button(bar,text="Add theme pack",bg=ACCENT,fg=FG,relief="flat",bd=0,command=self._add_theme_pack,cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Open folder",bg=CARD2,fg=FG,relief="flat",bd=0,command=self._open_theme_folder,cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Refresh",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self.show("themes"),cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Reset NEXUS",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._apply_theme_by_name("nexus"),cursor="hand2",padx=12,pady=6).pack(side="left")
+
+
+
+        tk.Label(c,text="Folder or .zip with theme.json · format 1 · base + accent + tokens · safe paths",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w",pady=(0,8))
+
+
+
+        grid=tk.Frame(c,bg=CARD); grid.pack(fill="x"); grid.columnconfigure(0,weight=1); grid.columnconfigure(1,weight=1); grid.columnconfigure(2,weight=1)
+
+
+
+        for i,theme in enumerate(packs):
+
+
+
+            tid=theme.get("id","nexus"); colors=theme.get("colors",{}); cell=tk.Frame(grid,bg=CARD2,highlightbackground=ACCENT if tid==current else LINE,highlightthickness=1); cell.grid(row=i//3,column=i%3,sticky="nsew",padx=5,pady=5); tk.Label(cell,text=theme.get("name",tid),bg=CARD2,fg=FG,font=FONT_CARD).pack(anchor="w",padx=10,pady=(10,4)); tk.Label(cell,text="base %s · accent %s"%(colors.get("base",BG),colors.get("accent",ACCENT)),bg=CARD2,fg=MUTED,font=FONT_SMALL).pack(anchor="w",padx=10); tk.Button(cell,text="Apply" if tid!=current else "Applied",bg=ACCENT if tid!=current else CARD2,fg=FG,relief="flat",bd=0,command=lambda n=tid:self._apply_theme_by_name(n),cursor="hand2",padx=10,pady=5).pack(anchor="w",padx=10,pady=8)
 
 
 
@@ -813,9 +2261,9 @@ class App(tk.Tk):
 
         r=tk.Frame(g,bg=CARD); r.pack(fill="x",pady=4); tk.Label(r,text="Default volume",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(side="left")
 
-        tk.Scale(r,from_=0,to=1000,orient="horizontal",variable=self.v_volume,bg=CARD,fg=FG,troughcolor=CARD2,highlightthickness=0,bd=0,length=300,showvalue=True,sliderrelief="flat").pack(side="left",padx=8)
+        ttk.Scale(r,from_=0,to=1000,orient="horizontal",variable=self.v_volume,style="Horizontal.TScale",length=300).pack(side="left",padx=8)
 
-        self._check(g,"On-screen overlay",self.v_overlay); self._check(g,"Auto-start at Windows logon",self.v_startup)
+        self._check(g,"On-screen overlay",self.v_overlay); self._check(g,"Auto-start at Windows logon",self.v_startup); tk.Button(g,text="Toggle overlay (F5)",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._toggle_overlay(),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=6); tk.Button(g,text="Themes",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self.show("themes"),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=6)
 
 
 
@@ -842,6 +2290,10 @@ class App(tk.Tk):
             r=tk.Frame(xc,bg=CARD); r.pack(fill="x",pady=2); tk.Label(r,text=k,bg=CARD,fg=FG,font=("Segoe UI",10),width=14,anchor="w").pack(side="left")
 
             var=tk.StringVar(value=", ".join(xb.get(k,[]))); tk.Entry(r,textvariable=var,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat").pack(side="left",fill="x",expand=True); self.xb_vars[k]=var
+
+
+
+        pc=self.card(self.content,"PROFILES"); self.v_profile=tk.StringVar(value="Default"); pr=tk.Frame(pc,bg=CARD); pr.pack(fill="x",pady=4); tk.Label(pr,text="Profile",bg=CARD,fg=MUTED,font=("Segoe UI",10),width=14,anchor="w").pack(side="left"); tk.Entry(pr,textvariable=self.v_profile,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat").pack(side="left",fill="x",expand=True); tk.Button(pc,text="Save profile",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self.profile_save(self.v_profile.get()),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=(4,2)); tk.Button(pc,text="Apply profile",bg=ACCENT,fg=FG,relief="flat",bd=0,command=lambda:self.profile_apply(self.v_profile.get()),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=2)
 
 
 
@@ -901,13 +2353,25 @@ class App(tk.Tk):
 
         except Exception as e: print("startup apply:",e)
 
-        messagebox.showinfo("Saved","settings.toml saved. Restart player.")
+        send_cmd("reload"); messagebox.showinfo("Saved","settings.toml saved + applied.")
 
+
+
+def _crash_hook(exc_type, exc, tb):
+    import traceback
+    _log_setup("CRASH %s: %s\n%s" % (exc_type.__name__, exc, "".join(traceback.format_tb(tb))))
+
+
+sys.excepthook=_crash_hook
 
 
 if __name__=="__main__":
 
-    App().mainloop()
+    _log_setup("NEXUS AUDIO starting args=%s" % sys.argv)
+    app=App()
+    if "--play" in sys.argv or "-p" in sys.argv:
+        app.after(1800, app._play)
+    app.mainloop()
 
 
 
@@ -932,4 +2396,4 @@ if __name__=="__main__":
 
 
 
-
+App.__bases__ = (tk.Tk, _ThemeMixin)
