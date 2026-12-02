@@ -211,6 +211,10 @@ class App(tk.Tk):
         s.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=FG)
 
         s.configure("TScale",background=BG,troughcolor=CARD2)
+        s.configure("Treeview",background=CARD,foreground=FG,fieldbackground=CARD,rowheight=26,borderwidth=0,font=("Segoe UI",10))
+        s.configure("Treeview.Heading",background=CARD2,foreground=ACCENT,relief="flat",font=("Segoe UI",10,"bold"),borderwidth=0)
+        s.map("Treeview",background=[("selected",ACCENT)],foreground=[("selected",FG)])
+        s.configure("Treeview",bordercolor=LINE)
 
 
 
@@ -691,8 +695,7 @@ class App(tk.Tk):
                       activebackground=ACCENT,cursor="hand2",command=lambda u=url:ext(u),padx=10,pady=6).pack(side="left",padx=(0,6))
         linkbtn("Buy Me a Coffee",BMC); linkbtn("Discord",DISCORD); linkbtn("Repository",REPO)
 
-        tk.Label(c,text="Honest: Tkinter can't do native CSS blur/gradients/120ms easing; approximated. No copyrighted songs/logos bundled.",
-                 bg=CARD,fg=DISABLED,font=("Segoe UI",8),wraplength=620,justify="left").pack(anchor="w",pady=(8,0))
+
 
     def p_game(self):
 
