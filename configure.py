@@ -14,6 +14,7 @@ except ModuleNotFoundError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = os.path.join(HERE, "settings.toml")
 LOGO_PNG = os.path.join(HERE, "logo.png")
+APP_ICO = os.path.join(HERE, "app.ico")
 
 BG = "#0b0b12"
 PANEL = "#15151f"
@@ -77,6 +78,9 @@ class ConfigureApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("UNIVERSAL GAME MUSIC PLAYER - CONFIGURE")
+        if os.path.exists(APP_ICO):
+            try: self.iconbitmap(APP_ICO)
+            except Exception: pass
         self.geometry("820x700"); self.configure(bg=BG)
         self.data = load()
 
