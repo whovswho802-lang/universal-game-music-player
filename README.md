@@ -54,3 +54,11 @@ Polled global input + `GetAsyncKeyState`, Windows MCI (`winmm`) for MP3 playback
 
 ## License
 MIT
+### Configurable volume default
+Set `MUSIC_VOLUME=0-1000` (default `350`, lower than max so not too loud). Adjust live with Ctrl+Alt+Up/Down (keyboard).
+
+### Special song
+Optional `music/SPECIAL.mp3` played with LB+RB+X. Not bundled (no copyrighted audio included). Add your own.
+
+## Platform
+**Windows 10/11 only.** Uses `winmm` (MCI), `XInput`, and `GetAsyncKeyState`. Not Linux/macOS.

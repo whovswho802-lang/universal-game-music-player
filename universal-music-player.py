@@ -100,7 +100,7 @@ def scan_folder2(): return sorted(scan_dir(MUSIC_DIR2))
 
 class Player:
     def __init__(self,on_update=None):
-        self.tracks=scan_tracks(); self.current=0; self.playing=False; self.loaded=False; self.on_update=on_update; self.volume=350
+        self.tracks=scan_tracks(); self.current=0; self.playing=False; self.loaded=False; self.on_update=on_update; self.volume=max(0,min(1000,int(os.environ.get("MUSIC_VOLUME","350"))))
 
     def name(self,i): return os.path.basename(self.tracks[i]).replace(".mp3","")
     def _notify(self,status,title=None):
