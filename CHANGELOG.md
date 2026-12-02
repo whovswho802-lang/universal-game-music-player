@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.2
+
+- Log update check failures to setup.log.
+
 ## v1.5.1
 
 - Remove unused generated icon sources, assets, gen_icon.py, configure-web.py, pp.ico, pp-icon.png, logo.png, source-image.png.
