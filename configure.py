@@ -225,9 +225,9 @@ def read_state():
 
         import json
 
-        return json.load(open(os.path.join(HERE, "state.json"), encoding="utf-8"))
+        with open(os.path.join(HERE,"state.json"),encoding="utf-8") as f: return json.load(f)
 
-    except Exception: return {}
+    except Exception as e: _log_setup("state.json read failed: %s" % e); return {}
 
 
 
@@ -239,7 +239,7 @@ def mp3_count(d):
 
     try: return len([x for x in os.listdir(d) if x.lower().endswith(".mp3")])
 
-    except Exception: return 0
+    except Exception as e: _log_setup("MP3 scan failed %s: %s" % (d,e)); return 0
 
 
 
@@ -1022,7 +1022,7 @@ class _ThemeMixin:
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.4",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -1144,7 +1144,7 @@ class _ThemeMixin:
 
 
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.5.4",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
 
 
@@ -1444,6 +1444,14 @@ class _ThemeMixin:
 
 
 
+        actions=tk.Frame(hero,bg=CARD); actions.grid(row=5,column=0,columnspan=2,sticky="ew",pady=(8,0))
+
+        for text,cmd in [("Play",self._play),("Pause",self._pause),("Continue",self._continue),("Play All",self._play),("Play Special",lambda:send_cmd("special")),("Play Local 1",lambda:send_cmd("play_local1")),("Play Local 2",lambda:send_cmd("play_local2")),("Refresh",lambda:(send_cmd("reload"),send_cmd("refresh"))),("Open Music",lambda:self.show("local1")),("Themes",lambda:self.show("themes")),("Settings",lambda:self.show("settings")),("Game Controls",lambda:self.show("game")),("Spotify",lambda:self.show("spotify"))]:
+
+            tk.Button(actions,text=text,bg=ACCENT if text in ("Play","Play All") else CARD2,fg=FG,relief="flat",bd=0,font=FONT_SMALL,activebackground=ACCENT2,command=cmd,cursor="hand2",padx=8,pady=4).pack(side="left",padx=3,pady=2)
+
+
+
         v=tk.Frame(hero,bg=CARD); v.grid(row=4,column=0,columnspan=2,sticky="ew",pady=(8,0)); tk.Label(v,text="Volume",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(side="left")
 
 
@@ -1602,7 +1610,7 @@ class _ThemeMixin:
 
 
 
-        except Exception: pass
+        except Exception as e: _log_setup("dashboard refresh failed: %s" % e)
 
 
 
@@ -1614,7 +1622,7 @@ class _ThemeMixin:
 
 
 
-            except Exception: pass
+            except Exception as e: _log_setup("dashboard schedule failed: %s" % e)
 
 
 
@@ -1628,7 +1636,7 @@ class _ThemeMixin:
 
 
 
-        if path and os.path.exists(path) and path.lower().endswith((".png",".gif")):
+        if path and os.path.exists(path) and path.lower().endswith((".png",".gif",".ppm",".pgm")):
 
 
 
@@ -1636,7 +1644,7 @@ class _ThemeMixin:
 
                 img=tk.PhotoImage(file=path); factor=max(1,max(img.width()//176,img.height()//176)); img=img.subsample(factor,factor); self._art_img=img; self.album_art.config(image=img,text=""); return
 
-            except Exception: pass
+            except Exception as e: _log_setup("album art load failed: %s" % e)
 
 
 
@@ -1764,7 +1772,7 @@ class _ThemeMixin:
 
                 if f.lower().endswith(".mp3"):
 
-                    shutil.copy(f,os.path.join(d,os.path.basename(f))); n2+=1
+                    if _atomic_copy(f,os.path.join(d,os.path.basename(f))): n2+=1
 
 
 
@@ -1960,11 +1968,7 @@ class _ThemeMixin:
 
 
 
-        except Exception:
-
-
-
-            return ""
+        except Exception as e: _log_setup("spotify client id read failed: %s" % e); return ""
 
 
 
@@ -1986,7 +1990,7 @@ class _ThemeMixin:
 
         except Exception as e:
 
-            messagebox.showwarning("Spotify","Connect failed (need OAuth + app + network): %s"%e)
+            _log_setup("spotify connect failed: %s" % e); messagebox.showwarning("Spotify","Connect failed (need OAuth + app + network): %s"%e)
 
         self._spotify_playlists()
 
@@ -2064,7 +2068,7 @@ class _ThemeMixin:
 
 
 
-            tk.Label(self.sp_list,text="Can't list playlists (OAuth/network/active device): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
+            _log_setup("spotify playlists failed: %s" % e); tk.Label(self.sp_list,text="Can't list playlists (OAuth/network/active device): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
 
 
 
@@ -2082,11 +2086,7 @@ class _ThemeMixin:
 
 
 
-        except Exception as e:
-
-
-
-            messagebox.showwarning("Spotify","Playback failed (need Premium + active device): %s"%e)
+        except Exception as e: _log_setup("spotify playback failed: %s" % e); messagebox.showwarning("Spotify","Playback failed (need Premium + active device): %s"%e)
 
 
 
@@ -2096,7 +2096,7 @@ class _ThemeMixin:
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
         rows=[("Application","Universal Game Music Player",None),
               ("Design identity","NEXUS AUDIO",None),
-              ("Version","1.5.3",None),
+              ("Version","1.5.4",None),
               ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
               ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
               ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),
@@ -2167,7 +2167,7 @@ class _ThemeMixin:
 
         labels={"play_pause":"Play / Pause","next":"Next Track","prev":"Previous Track","stop":"Stop","volume_up":"Volume Up","volume_down":"Volume Down",
 
-                "play_local1":"Play Local 01","play_local2":"Play Local 02","special":"Special Track"}
+                "play_local1":"Play Local 01","play_local2":"Play Local 02","special":"Special Track","overlay_toggle":"Toggle Overlay"}
 
         for k in KB_KEYS:
 

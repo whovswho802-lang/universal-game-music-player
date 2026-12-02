@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.4
+
+- Functional dashboard actions: Play, Pause, Continue, Play All, Play Special, Play Local 1/2, Refresh, Open Music, Themes, Settings, Game Controls, Spotify.
+- No placeholder TODO/scaffold text.
+- Fixed overlay_toggle key label.
+- Fixed state.json atomic replace retry and read handling.
+
 ## v1.5.3
 
 - Fix _ThemeMixin attachment order so App._style exists before App() when run with pythonw.exe configure.py or desktop wscript.exe.

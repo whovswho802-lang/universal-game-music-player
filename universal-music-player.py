@@ -158,7 +158,7 @@ def log(m):
     print(m, flush=True)
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as f: f.write(m + "\n")
-    except Exception: pass
+    except Exception as e: log("callback failed: %s" % e)
 
 def mci(cmd):
     buf = ctypes.create_unicode_buffer(256); r = winmm.mciSendStringW(cmd, buf, 256, 0); return r, buf.value
@@ -233,9 +233,15 @@ def _atomic_json(path,data):
 
     tmp=path+".tmp"
 
-    with open(tmp,"w",encoding="utf-8") as f: json.dump(data,f,ensure_ascii=False,indent=2)
+    with open(tmp,"w",encoding="utf-8") as f:
+        json.dump(data,f,ensure_ascii=False,indent=2); f.flush(); os.fsync(f.fileno())
 
-    os.replace(tmp,path)
+    for attempt in range(8):
+        try:
+            os.replace(tmp,path); return
+        except PermissionError:
+            if attempt==7: raise
+            time.sleep(0.02*(attempt+1))
 
 
 
@@ -293,7 +299,7 @@ class Player:
 
             _atomic_json(STATE_FILE,state)
 
-        except Exception: pass
+        except Exception as e: log("state.json write failed: %s" % e)
 
 
 
@@ -309,7 +315,7 @@ class Player:
 
                 if r==0: pos=_num(v,0)
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
             try:
 
@@ -317,7 +323,7 @@ class Player:
 
                 if r==0: dur=_num(v,dur)
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
         return pos,dur
 
@@ -335,7 +341,7 @@ class Player:
 
                 if r==0: mode=v.strip().lower()
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
         if mode: self.playing=(mode=="playing")
 
@@ -357,7 +363,7 @@ class Player:
 
             try: self.on_update(status,self._track)
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
 
 
@@ -609,7 +615,7 @@ def main(overlay=True, external_app=None, external_overlay_label=None):
 
         with open(LOG_FILE,"w",encoding="utf-8") as f: f.write("")
 
-    except Exception: pass
+    except Exception as e: log("callback failed: %s" % e)
 
 
 
@@ -643,17 +649,17 @@ def main(overlay=True, external_app=None, external_overlay_label=None):
 
             try: label.config(text=((icon+" "+tr).strip() if tr else "Music %s"%st))
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
         try: player.refresh()
 
-        except Exception: pass
+        except Exception as e: log("callback failed: %s" % e)
 
         if root:
 
             try: root.after(200,render)
 
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
 
 
@@ -788,7 +794,7 @@ def _main_old():
     for d in (MUSIC_DIR, MUSIC_DIR2): os.makedirs(d, exist_ok=True)
     try:
         with open(LOG_FILE, "w", encoding="utf-8") as f: f.write("")
-    except Exception: pass
+    except Exception as e: log("callback failed: %s" % e)
 
     ov = {"status": "Ready", "track": ""}; root = None; label = None
     if OVERLAY:
@@ -805,10 +811,10 @@ def _main_old():
         if label:
             st = ov["status"]; tr = ov["track"]; icon = "||" if st == "Paused" else ("*" if st == "Playing" else "")
             try: label.config(text=((icon + " " + tr).strip() if tr else "Music %s" % st))
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
         if root:
             try: root.after(200, render)
-            except Exception: pass
+            except Exception as e: log("callback failed: %s" % e)
 
     kb = SET["keyboard"]; xb = SET["xbox"]; req = bool(xb.get("require_lb_rb", True))
     player = Player(on_update=on_update)
