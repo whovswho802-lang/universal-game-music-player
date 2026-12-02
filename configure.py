@@ -655,47 +655,44 @@ class App(tk.Tk):
             tk.Label(self.sp_list,text="Can't list playlists (Premium/OAuth/network): %s"%e,bg=CARD,fg=WARN,wraplength=500,justify="left").pack(anchor="w")
 
     def p_about(self):
+        # clean neat About page
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
-        rows=[("Application","Universal Game Music Player",None),
-              ("Design identity","NEXUS AUDIO",None),
-              ("Version","1.1.0",None),
-              ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
-              ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
-              ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),
-              ("Spotify","Separate page + pure-stdlib spotify_bridge.py (OAuth PKCE; needs Client ID + Premium to play)",None),
-              ("Playback","Standalone - no game mod - global keyboard + Xbox - always-on-top overlay",None),
-              ("Settings","settings.toml - live state.json + cmd.txt",None),
-              ("Support","Buy Me a Coffee",("https://buymeacoffee.com/whovswho80g","external")),
-              ("Discord","Join our Discord",("https://discord.gg/ZhF4tGt67x","external")),("Repository","universal-game-music-player",("https://github.com/whovswho802-lang/universal-game-music-player","external")),
-              ("Separate mods","gta6-local-music-mod - gta6-spotify-radio-mod",("https://github.com/whovswho802-lang","external")),
-              ("Icon","Unique generated NEXUS AUDIO icon - no copyrighted branding",None),
-              ("License","MIT",None)]
+        DISCORD="https://discord.gg/ZhF4tGt67x"
+        REPO="https://github.com/whovswho802-lang/universal-game-music-player"
+        BMC="https://buymeacoffee.com/whovswho80g"
 
-        tk.Label(c,text="ABOUT",bg=CARD,fg=ACCENT2,font=("Segoe UI",9,"bold")).pack(anchor="w",pady=(4,6))
+        hdr=tk.Frame(c,bg=CARD); hdr.pack(fill="x",pady=(4,10))
+        tk.Label(hdr,text="NEXUS AUDIO",bg=CARD,fg=ACCENT,font=("Segoe UI",18,"bold italic")).pack(side="left")
+        tk.Label(hdr,text="Universal Game Music Player",bg=CARD,fg=MUTED,font=("Segoe UI",11)).pack(side="left",padx=10)
+        tk.Label(hdr,text="v1.2.0",bg=CARD2,fg=HILITE,font=("Segoe UI",10,"bold"),padx=8,pady=3).pack(side="right")
 
-        # proper table: ttk.Treeview, two columns
+        rows=[("Application","Universal Game Music Player"),
+              ("Design identity","NEXUS AUDIO"),
+              ("Version","1.2.0"),
+              ("Platform","Windows 10/11 - Python 3 - no extra pip deps"),
+              ("Engine","winmm MCI - XInput - GetAsyncKeyState"),
+              ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track"),
+              ("Playback","Standalone - no game mod - global keyboard + Xbox - always-on-top overlay - live dashboard"),
+              ("Spotify","Separate page + spotify_bridge.py (needs Client ID + Premium to play)"),
+              ("Settings","settings.toml - state.json + cmd.txt"),
+              ("Update","In-app git pull - shown only if update available"),
+              ("License","MIT")]
+
         tree=ttk.Treeview(c,columns=("value",),show="tree headings",height=len(rows))
         tree.heading("#0",text="Property",anchor="w"); tree.heading("value",text="Details",anchor="w")
-        tree.column("#0",width=190,anchor="w",stretch=False); tree.column("value",anchor="w",stretch=True)
-        for k,v,link in rows:
-            disp = v + ("  \u2197" if link else "")
-            tree.insert("","end",text=k,values=(disp,))
-        tree.pack(fill="x",pady=4)
+        tree.column("#0",width=200,anchor="w",stretch=False); tree.column("value",anchor="w",stretch=True)
+        for k,v in rows: tree.insert("","end",text=k,values=(v,))
+        tree.pack(fill="x",pady=6)
 
-        # redirection (external links)
         links=tk.Frame(c,bg=CARD); links.pack(fill="x",pady=8)
-        def ext(url):
-            __import__("webbrowser").open(url)
-        tk.Button(links,text="Discord  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",command=lambda:ext("https://discord.gg/ZhF4tGt67x"),padx=10,pady=5).pack(side="left",padx=(0,6))
-        tk.Button(links,text="Support  \u2197",bg=ACCENT,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT2,cursor="hand2",
-                  command=lambda:ext("https://buymeacoffee.com/whovswho80g"),padx=10,pady=5).pack(side="left",padx=(0,6))
-        tk.Button(links,text="Repository  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",
-                  command=lambda:ext("https://github.com/whovswho802-lang/universal-game-music-player"),padx=10,pady=5).pack(side="left",padx=(0,6))
-        tk.Button(links,text="Separate mods  \u2197",bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),activebackground=ACCENT,cursor="hand2",
-                  command=lambda:ext("https://github.com/whovswho802-lang"),padx=10,pady=5).pack(side="left",padx=(0,6))
+        def ext(url): __import__("webbrowser").open(url)
+        def linkbtn(text,url):
+            tk.Button(links,text=text,bg=CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",10,"bold"),
+                      activebackground=ACCENT,cursor="hand2",command=lambda u=url:ext(u),padx=10,pady=6).pack(side="left",padx=(0,6))
+        linkbtn("Buy Me a Coffee",BMC); linkbtn("Discord",DISCORD); linkbtn("Repository",REPO)
 
         tk.Label(c,text="Honest: Tkinter can't do native CSS blur/gradients/120ms easing; approximated. No copyrighted songs/logos bundled.",
-                 bg=CARD,fg=DISABLED,font=("Segoe UI",8),wraplength=600,justify="left").pack(anchor="w",pady=(8,0))
+                 bg=CARD,fg=DISABLED,font=("Segoe UI",8),wraplength=620,justify="left").pack(anchor="w",pady=(8,0))
 
     def p_game(self):
 
