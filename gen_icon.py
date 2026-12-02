@@ -1,59 +1,69 @@
 #!/usr/bin/env python3
-"""Generate a unique purple app icon (PNG + ICO) with pure Python stdlib. Stremio-inspired, not copied."""
-import zlib, struct
+"""Generate NEXUS AUDIO icon: rounded square, black/purple, white play triangle + audio waves. Pure stdlib."""
+import zlib, struct, os, math
 
-SIZE = 256
-# Stremio-inspired purple palette but unique
-PURPLE = (123, 91, 245)   # #7B5BF5
-DARK = (26, 26, 36)       # #1a1a24
-WHITE = (244, 244, 248)
-
-def make_png(path, size=SIZE):
-    img = bytearray()
+def make_png(size, path):
+    px = bytearray()
     cx = cy = size / 2
+    # rounded square background + violet outer glow
     for y in range(size):
-        img.append(0)  # filter byte
+        px.append(0)
         for x in range(size):
-            # rounded-square-ish background; simple: full square purple
-            r, g, b = PURPLE
-            # white "play" triangle pointing right (unique music/play hybrid)
-            # triangle in center
-            ax = size * 0.34; ay = size * 0.30
-            bx = size * 0.34; by = size * 0.70
-            px = size * 0.70; py = size * 0.50
-            if in_triangle(x + 0.5, y + 0.5, ax, ay, bx, by, px, py):
-                r, g, b = WHITE
-            img += bytes([r, g, b])
-
+            nx = (x + 0.5) / size; ny = (y + 0.5) / size
+            # gradient deep black -> purple
+            r = int(9 + nx * 20); g = int(9 + ny * 8); b = int(16 + (nx + ny) * 24)
+            # rounded square mask
+            m = 0.06
+            inside = (m <= nx <= 1 - m) and (m <= ny <= 1 - m)
+            # corner rounding
+            if inside:
+                corner = 0.16
+                for ccx, ccy in [(m, m), (1 - m, m), (m, 1 - m), (1 - m, 1 - m)]:
+                    if (nx - ccx) ** 2 + (ny - ccy) ** 2 < corner ** 2 and ((nx < 0.5) == (ccx < 0.5)) and ((ny < 0.5) == (ccy < 0.5)):
+                        inside = False
+            if not inside:
+                r, g, b = 0, 0, 0
+                px += bytes([r, g, b]); continue
+            # white geometric play triangle (with audio-wave notch hints)
+            ax, ay = 0.36, 0.30; bx, by = 0.36, 0.70; tx, ty = 0.72, 0.50
+            def sg(p1x,p1y,p2x,p2y,p3x,p3y): return (p1x-p3x)*(p2y-p3y)-(p2x-p3x)*(p1y-p3y)
+            d1=sg(nx,ny,ax,ay,bx,by); d2=sg(nx,ny,bx,by,tx,ty); d3=sg(nx,ny,tx,ty,ax,ay)
+            in_tri = not ((d1<0 or d2<0 or d3<0) and (d1>0 or d2>0 or d3>0))
+            if in_tri:
+                r, g, b = 244, 244, 248
+            # three small audio-wave lines on the right, lavender
+            for i, wy in enumerate([0.42, 0.50, 0.58]):
+                wx = 0.80 + i * 0.045
+                if abs(nx - wx) < 0.008 and abs(ny - wy) < (0.05 - i * 0.01):
+                    r, g, b = 196, 181, 253
+            px += bytes([r, g, b])
     def chunk(tag, data):
         c = tag + data
         return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xffffffff)
-
-    png = b"\x89PNG\r\n\x1a\n"
-    png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(bytes(img), 9))
-    png += chunk(b"IEND", b"")
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(px), 9)) + chunk(b"IEND", b"")
     with open(path, "wb") as f: f.write(png)
-    print("wrote", path)
 
-def in_triangle(px, py, ax, ay, bx, by, cx, cy):
-    def sign(p1x, p1y, p2x, p2y, p3x, p3y):
-        return (p1x - p3x) * (p2y - p3y) - (p2x - p3x) * (p1y - p3y)
-    d1 = sign(px, py, ax, ay, bx, by)
-    d2 = sign(px, py, bx, by, cx, cy)
-    d3 = sign(px, py, cx, cy, ax, ay)
-    has_neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
-    has_pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
-    return not (has_neg and has_pos)
+def make_ico(png_paths, ico_path):
+    # multi-resolution ICO (PNG-in-ICO, Vista+)
+    count = len(png_paths)
+    entries = []; data = b""
+    offset = 6 + 16 * count
+    for p in png_paths:
+        with open(p, "rb") as f: png = f.read()
+        w = struct.unpack(">I", png[16:20])[0]; h = struct.unpack(">I", png[20:24])[0]
+        entries.append(struct.pack("<BBBBHHII", 0 if w >= 256 else w, 0 if h >= 256 else h, 0, 0, 1, 32, len(png), offset))
+        data += png; offset += len(png)
+    with open(ico_path, "wb") as f:
+        f.write(struct.pack("<HHH", 0, 1, count) + b"".join(entries) + data)
 
 if __name__ == "__main__":
-    import os
     here = os.path.dirname(os.path.abspath(__file__))
-    make_png(os.path.join(here, "app-icon.png"))
-    # also write app.ico (PNG-in-ICO for Windows Vista+)
-    png_path = os.path.join(here, "app-icon.png")
-    with open(png_path, "rb") as f: png = f.read()
-    # ICONDIR + ICONDIRENTRY wrapping PNG
-    ico = struct.pack("<HHH", 0, 1, 1) + struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22) + png
-    with open(os.path.join(here, "app.ico"), "wb") as f: f.write(ico)
-    print("wrote app.ico")
+    os.makedirs(os.path.join(here, "assets"), exist_ok=True)
+    sizes = [256, 128, 64, 48, 32, 16]
+    # main 1024 app-icon
+    make_png(1024, os.path.join(here, "app-icon.png"))
+    tmp = []
+    for s in sizes:
+        p = os.path.join(here, "assets", "icon_%d.png" % s); make_png(s, p); tmp.append(p)
+    make_ico(tmp, os.path.join(here, "app.ico"))
+    print("NEXUS AUDIO icon: app-icon.png (1024) + multi-res app.ico + assets/")
