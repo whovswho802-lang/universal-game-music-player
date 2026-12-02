@@ -62,3 +62,4 @@ Optional `music/SPECIAL.mp3` played with LB+RB+X. Not bundled (no copyrighted au
 
 ## Platform
 **Windows 10/11 only.** Uses `winmm` (MCI), `XInput`, and `GetAsyncKeyState`. Not Linux/macOS.
+
