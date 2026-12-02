@@ -160,7 +160,7 @@ class App(tk.Tk):
 
         super().__init__()
 
-        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640)
+        self.title("NEXUS AUDIO — Universal Game Music Player"); self.geometry("1180x760"); self.configure(bg=BG); self.minsize(980,640); self.overrideredirect(True)  # hide title bar`n        # custom close since no title bar`n        tk.Button(self,text="X",bg=BG,fg=FG,relief="flat",bd=0,command=self.destroy,cursor="hand2").place(relx=0.995,rely=0.01,anchor="ne")
 
         try:
 
@@ -827,6 +827,8 @@ class App(tk.Tk):
 if __name__=="__main__":
 
     App().mainloop()
+
+
 
 
 
