@@ -56,6 +56,8 @@ SET = load_settings()
 MUSIC_DIR = os.environ.get("MUSIC_DIR") or SET["music_dir"] or os.path.join(HERE, "music")
 MUSIC_DIR2 = os.environ.get("MUSIC_DIR2") or SET["music_dir2"] or os.path.join(HERE, "music2")
 LOG_FILE = os.path.join(HERE, "music-player.log")
+STATE_FILE = os.path.join(HERE, "state.json")
+CMD_FILE = os.path.join(HERE, "cmd.txt")
 SPECIAL_FILE = SET["special_file"] or os.path.join(MUSIC_DIR, "SPECIAL.mp3")
 SPECIAL_TITLE = "Special"
 OVERLAY = bool(SET["overlay"])
@@ -169,6 +171,7 @@ class Player:
 
     def name(self, i): return os.path.basename(self.tracks[i]).replace(".mp3", "")
     def _notify(self, status, title=None):
+        self._write_state(status)
         if self.on_update:
             if title is None: title = self.name(self.current) if self.tracks and 0 <= self.current < len(self.tracks) else ""
             self.on_update(status, title)
@@ -214,6 +217,24 @@ class Player:
             mci("close music"); r, _ = mci('open "%s" type mpegvideo alias music' % SPECIAL_FILE)
             if r == 0: mci("play music"); self._apply_volume(); self.current = -1; self.playing = True; self.loaded = True; self._notify("Playing", SPECIAL_TITLE)
         else: log("no special file: " + SPECIAL_FILE)
+
+
+    def _write_state(self, status):
+        try:
+            import json
+            st = {"track": (self.name(self.current) if self.tracks and 0 <= self.current < len(self.tracks) else ""),
+                  "status": status, "playing": self.playing, "volume": self.volume,
+                  "source": (os.path.dirname(self.tracks[self.current]) if self.tracks and 0 <= self.current < len(self.tracks) else ""),
+                  "file": (self.tracks[self.current] if self.tracks and 0 <= self.current < len(self.tracks) else ""),
+                  "tracks": len(self.tracks), "position_ms": 0, "duration_ms": 0}
+            # MCI position/length (best-effort)
+            try:
+                _, pos = mci("status music position"); _, ln = mci("status music length")
+                st["position_ms"] = int(pos) if pos.strip().isdigit() else 0
+                st["duration_ms"] = int(ln) if ln.strip().isdigit() else 0
+            except Exception: pass
+            with open(STATE_FILE, "w", encoding="utf-8") as f: json.dump(st, f)
+        except Exception: pass
     def stop(self): mci("stop music"); mci("close music"); self.playing = False; self.loaded = False; log("Stopped"); self._notify("Stopped")
 
 def main():
@@ -295,6 +316,25 @@ def main():
             if kb_overlay_toggle and not prev["ovl"]: toggle_overlay()
 
             prev = {"play": play_key, "next": next_key, "prev": prev_key, "stop": stop_key, "local1": l1, "local2": l2, "special": special_key, "volup": kb_volup, "voldown": kb_voldown, "ovl": kb_overlay_toggle}
+
+            # external command file (dashboard/UI -> player)
+            try:
+                if os.path.exists(CMD_FILE):
+                    with open(CMD_FILE, encoding="utf-8") as _f: _cmd = _f.read().strip()
+                    os.remove(CMD_FILE)
+                    if _cmd == "play": player.play()
+                    elif _cmd == "pause": player.pause()
+                    elif _cmd == "toggle": player.toggle()
+                    elif _cmd == "next": player.next()
+                    elif _cmd == "prev": player.prev()
+                    elif _cmd == "stop": player.stop()
+                    elif _cmd == "local1": player.play_local1()
+                    elif _cmd == "local2": player.play_local2()
+                    elif _cmd == "special": player.play_special()
+                    elif _cmd.startswith("vol "):
+                        try: player.set_volume(int(_cmd[4:]))
+                        except ValueError: pass
+            except Exception: pass
             time.sleep(0.03)
 
     threading.Thread(target=input_loop, daemon=True).start()

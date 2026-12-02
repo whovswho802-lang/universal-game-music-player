@@ -57,6 +57,21 @@ def save(data):
     for k in XB_KEYS: L.append('%s = [%s]'%(k,", ".join('"%s"'%esc(x) for x in xb.get(k,[]))))
     open(SETTINGS,"w",encoding="utf-8").write("\n".join(L)+"\n")
 
+
+
+def send_cmd(cmd):
+    try:
+        with open(os.path.join(HERE, "cmd.txt"), "w", encoding="utf-8") as f: f.write(cmd)
+    except Exception: pass
+
+def read_state():
+    try:
+        import json
+        return json.load(open(os.path.join(HERE, "state.json"), encoding="utf-8"))
+    except Exception: return {}
+
+def _fmt_ms(ms):
+    s=max(0,int(ms))//1000; return "%d:%02d"%(s//60,s%60)
 def mp3_count(d):
     try: return len([x for x in os.listdir(d) if x.lower().endswith(".mp3")])
     except Exception: return 0
@@ -150,30 +165,54 @@ class App(tk.Tk):
         wrap=tk.Frame(self.content,bg=BG); wrap.pack(fill="both",expand=True)
         wrap.columnconfigure(0,weight=3); wrap.columnconfigure(1,weight=2); wrap.rowconfigure(0,weight=1)
         left=tk.Frame(wrap,bg=BG); left.grid(row=0,column=0,sticky="nsew",padx=(0,10)); right=tk.Frame(wrap,bg=BG); right.grid(row=0,column=1,sticky="nsew")
-        # hero
         hero=self.card(left,"NOW PLAYING · NEXUS AUDIO ENGINE")
-        tk.Label(hero,text="Your Music Track",bg=CARD,fg=FG,font=("Segoe UI",22,"bold")).pack(anchor="w",pady=(4,0))
-        tk.Label(hero,text="Universal Music Library",bg=CARD,fg=MUTED,font=("Segoe UI",11)).pack(anchor="w",pady=(2,8))
-        # progress
-        bar=tk.Canvas(hero,height=6,bg=CARD2,highlightthickness=0); bar.pack(fill="x",pady=8); bar.create_rectangle(0,0,180,6,fill=ACCENT,outline="")
-        t=tk.Frame(hero,bg=CARD); t.pack(fill="x"); tk.Label(t,text="01:24",bg=CARD,fg=MUTED).pack(side="left"); tk.Label(t,text="04:32",bg=CARD,fg=MUTED).pack(side="right")
-        # controls
+        self.live_track=tk.Label(hero,text="—",bg=CARD,fg=FG,font=("Segoe UI",22,"bold")); self.live_track.pack(anchor="w",pady=(4,0))
+        self.live_status=tk.Label(hero,text="Universal Music Library",bg=CARD,fg=MUTED,font=("Segoe UI",11)); self.live_status.pack(anchor="w",pady=(2,8))
+        self.bar=tk.Canvas(hero,height=6,bg=CARD2,highlightthickness=0); self.bar.pack(fill="x",pady=8); self.bar.create_rectangle(0,0,0,6,fill=ACCENT,outline="",tag="fill")
+        self.live_times=tk.Frame(hero,bg=CARD); self.live_times.pack(fill="x")
+        self.t_left=tk.Label(self.live_times,text="0:00",bg=CARD,fg=MUTED); self.t_left.pack(side="left"); self.t_right=tk.Label(self.live_times,text="0:00",bg=CARD,fg=MUTED); self.t_right.pack(side="right")
         ctl=tk.Frame(hero,bg=CARD); ctl.pack(pady=12)
-        def b(text,cmd=None,big=False):
+        def b(text,cmd,big=False):
             return tk.Button(ctl,text=text,bg=ACCENT if big else CARD2,fg=FG,relief="flat",bd=0,font=("Segoe UI",16 if big else 12,"bold"),
-                             width=4 if big else 3,activebackground=ACCENT2,command=cmd or (lambda:None),cursor="hand2")
-        b("⏮").pack(side="left",padx=4); b("⏯",big=True).pack(side="left",padx=4); b("⏭").pack(side="left",padx=4); b("⏹").pack(side="left",padx=4)
-        # volume
+                             width=4 if big else 3,activebackground=ACCENT2,command=cmd,cursor="hand2")
+        b("⏮",lambda:send_cmd("prev")).pack(side="left",padx=4)
+        self.play_btn=b("⏯",lambda:send_cmd("toggle"),big=True); self.play_btn.pack(side="left",padx=4)
+        b("⏭",lambda:send_cmd("next")).pack(side="left",padx=4); b("⏹",lambda:send_cmd("stop")).pack(side="left",padx=4)
         v=tk.Frame(hero,bg=CARD); v.pack(fill="x",pady=(6,0)); tk.Label(v,text="Volume",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(side="left")
-        self.vol=tk.DoubleVar(value=int(self.data.get("volume",350))/1000*100); tk.Scale(v,from_=0,to=100,orient="horizontal",variable=self.vol,bg=CARD,fg=FG,troughcolor=CARD2,highlightthickness=0,bd=0,length=200,showvalue=False,sliderrelief="flat").pack(side="left",padx=8,fill="x",expand=True)
-        tk.Label(v,text="%d%%"%int(self.vol.get()),bg=CARD,fg=HILITE).pack(side="right")
+        self.vol=tk.DoubleVar(value=int(self.data.get("volume",350))/1000*100)
+        self.vol_label=tk.Label(v,text="%d%%"%int(self.vol.get()),bg=CARD,fg=HILITE); self.vol_label.pack(side="right")
+        def on_vol(val): 
+            send_cmd("vol %d"%(int(float(val))/100*1000)); self.vol_label.config(text="%d%%"%int(float(val)))
+        tk.Scale(v,from_=0,to=100,orient="horizontal",variable=self.vol,bg=CARD,fg=FG,troughcolor=CARD2,highlightthickness=0,bd=0,length=200,showvalue=False,sliderrelief="flat",command=on_vol).pack(side="left",padx=8,fill="x",expand=True)
+        # control panel (live)
+        r=self.card(right,"CONTROL PANEL"); self.cp={}
+        for k in ["CURRENT SOURCE","MUSIC 01","MUSIC 02","SPECIAL TRACK","VOLUME","AUDIO STATUS","TRACKS"]:
+            row=tk.Frame(r,bg=CARD); row.pack(fill="x",pady=4); tk.Label(row,text=k,bg=CARD,fg=MUTED,font=("Segoe UI",9)).pack(anchor="w")
+            lbl=tk.Label(row,text="—",bg=CARD,fg=FG,font=("Segoe UI",11)); lbl.pack(anchor="w"); self.cp[k]=lbl
+        self._dash_refresh()
 
-        # right control panel
-        r=self.card(right,"CONTROL PANEL")
-        for k,val in [("CURRENT SOURCE","Folder 01 / Folder 02"),("MUSIC 01",self.data.get("music_dir") or "./music"),("MUSIC 02",self.data.get("music_dir2") or "./music2"),
-                      ("SPECIAL TRACK","enabled" if self.data.get("special_file") or os.path.exists(os.path.join(HERE,"music","SPECIAL.mp3")) else "not set"),
-                      ("VOLUME","%d / 1000"%int(self.data.get("volume",350))),("AUDIO STATUS","MCI ready · XInput ready")]:
-            row=tk.Frame(r,bg=CARD); row.pack(fill="x",pady=4); tk.Label(row,text=k,bg=CARD,fg=MUTED,font=("Segoe UI",9)).pack(anchor="w"); tk.Label(row,text=str(val),bg=CARD,fg=FG,font=("Segoe UI",11)).pack(anchor="w")
+    def _dash_refresh(self):
+        try:
+            st=read_state()
+            track=st.get("track","") or "No track"
+            status=st.get("status","Ready") or ("Playing" if st.get("playing") else "Ready")
+            self.live_track.config(text=track)
+            self.live_status.config(text="%s · %s"%(status, os.path.basename(st.get("source","")) or "Universal Music Library"), fg=OK if st.get("playing") else MUTED)
+            self.play_btn.config(text="⏸" if st.get("playing") else "⏯")
+            pos=int(st.get("position_ms",0) or 0); dur=int(st.get("duration_ms",0) or 0)
+            self.t_left.config(text=_fmt_ms(pos)); self.t_right.config(text=_fmt_ms(dur))
+            w=self.bar.winfo_width(); self.bar.coords("fill",0,0,int(w*(pos/dur)) if dur>0 else 0,6)
+            self.cp["CURRENT SOURCE"].config(text=os.path.basename(st.get("source","")) or "—")
+            self.cp["MUSIC 01"].config(text=self.data.get("music_dir") or "./music")
+            self.cp["MUSIC 02"].config(text=self.data.get("music_dir2") or "./music2")
+            self.cp["SPECIAL TRACK"].config(text="enabled" if st.get("track") else "—")
+            self.cp["VOLUME"].config(text="%d / 1000"%int(st.get("volume",350)))
+            self.cp["AUDIO STATUS"].config(text="MCI %s · XInput ready"%("playing" if st.get("playing") else "ready"))
+            self.cp["TRACKS"].config(text=str(st.get("tracks",0)))
+        except Exception: pass
+        if self.page=="dashboard":
+            try: self.after(250,self._dash_refresh)
+            except Exception: pass
 
     def p_library(self):
         self.p_folder(1); self.p_folder(2); self.p_special()
@@ -347,7 +386,10 @@ class App(tk.Tk):
         messagebox.showinfo("Saved","settings.toml saved. Restart player.")
 
 if __name__=="__main__":
-    App().mainloop()
-
-
+    App().mainloop()
+
+
+
+
+
 
