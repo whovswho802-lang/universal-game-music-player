@@ -79,8 +79,12 @@ def _atomic_write(path, text):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
-        return True
+        for attempt in range(8):
+            try:
+                os.replace(tmp, path); return True
+            except PermissionError:
+                if attempt==7: raise
+                time.sleep(0.02*(attempt+1))
     except Exception as e:
         if tmp:
             try: os.remove(tmp)
@@ -115,12 +119,26 @@ APP_ICO = os.path.join(HERE, "nexus.ico")
 
 THEMES_DIR = os.path.join(HERE, "themes")
 
-THEME_TOKENS = {"base","accent","background","bg","card","card2","surface","raised","text","fg","muted","line","accent2","hover","on-accent","ok","warn","danger","bad","color-bg","color-solid","color-solid-raised","color-text","color-text-2","color-accent","color-accent-hover","color-on-accent","color-ok","color-warn","color-danger","line-strong"}
+# Central token set. Extra tokens in packs are preserved but unknown tokens never break loading.
+TOKENS = {
+    "base":"#12141A","accent":"#1685FF","accent2":"#4AA3FF","background":"#12141A","bg":"#12141A",
+    "card":"#1C2029","card2":"#222835","surface":"#1C2029","raised":"#222835","text":"#F4F2FF","fg":"#F4F2FF",
+    "muted":"#A5A3B8","line":"#2A3040","hover":"#4AA3FF","on-accent":"#F4F2FF","ok":"#22D3A6","warn":"#F5B94C",
+    "danger":"#F87171","bad":"#F87171","line-strong":"#3A4255",
+    "color-bg":"#12141A","color-solid":"#1C2029","color-solid-raised":"#222835","color-text":"#F4F2FF",
+    "color-text-2":"#A5A3B8","color-accent":"#1685FF","color-accent-hover":"#4AA3FF","color-on-accent":"#F4F2FF",
+    "color-ok":"#22D3A6","color-warn":"#F5B94C","color-danger":"#F87171"
+}
+THEME_TOKENS = set(TOKENS)
+THEME_COLOR_KEYS = ["base","accent","accent2","card","card2","text","muted","line","ok","warn","danger"]
 
 BUILTIN_THEMES = [
-    {"id":"nexus","name":"NEXUS Dark","colors":{"base":"#12141A","accent":"#1685FF","card":"#1C2029","card2":"#222835","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}},
-    {"id":"dusk","name":"Dusk","colors":{"base":"#11131C","accent":"#7C5CFF","card":"#1A1D2A","card2":"#222637","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#A78BFA","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}},
-    {"id":"ocean","name":"Ocean","colors":{"base":"#071421","accent":"#1685FF","card":"#0E2030","card2":"#152B3F","text":"#F4F2FF","muted":"#A5A3B8","line":"#1D3850","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"}}
+    {"format":1,"id":"nexus","name":"NEXUS Dark","colors":{"base":"#12141A","accent":"#1685FF","card":"#1C2029","card2":"#222835","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"},"gradient":None,"transparency":0.0,"blur":0,"background_opacity":1.0},
+    {"format":1,"id":"dusk","name":"Dusk","colors":{"base":"#11131C","accent":"#7C5CFF","card":"#1A1D2A","card2":"#222637","text":"#F4F2FF","muted":"#A5A3B8","line":"#2A3040","accent2":"#A78BFA","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"},"gradient":None,"transparency":0.0,"blur":0,"background_opacity":1.0},
+    {"format":1,"id":"ocean","name":"Ocean","colors":{"base":"#071421","accent":"#1685FF","card":"#0E2030","card2":"#152B3F","text":"#F4F2FF","muted":"#A5A3B8","line":"#1D3850","accent2":"#4AA3FF","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"},"gradient":{"start":"#071421","end":"#0E3A57","orientation":"diagonal","opacity":1.0},"transparency":0.0,"blur":0,"background_opacity":1.0},
+    {"format":1,"id":"neon","name":"Neon","colors":{"base":"#0A0A12","accent":"#00F5FF","card":"#141425","card2":"#1D1D34","text":"#F4F2FF","muted":"#A8A8C8","line":"#2A2A4A","accent2":"#FF2BD6","ok":"#39FF88","warn":"#F5B94C","danger":"#FF4D6D"},"gradient":{"start":"#0A0A12","end":"#1A0B2E","orientation":"diagonal","opacity":1.0},"transparency":0.0,"blur":0,"background_opacity":1.0},
+    {"format":1,"id":"galaxy","name":"Galaxy","colors":{"base":"#0B0716","accent":"#9D4EDD","card":"#171029","card2":"#22163A","text":"#F4F2FF","muted":"#B8A8D8","line":"#2C2148","accent2":"#5E2CA5","ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171"},"gradient":{"start":"#0B0716","end":"#24123A","orientation":"vertical","opacity":1.0},"transparency":0.0,"blur":0,"background_opacity":1.0},
+    {"format":1,"id":"crimson","name":"Crimson","colors":{"base":"#14070A","accent":"#FF3B5C","card":"#211015","card2":"#2C151C","text":"#F4F2FF","muted":"#C8A8B0","line":"#3A2028","accent2":"#FF7A59","ok":"#22D3A6","warn":"#F5B94C","danger":"#FF4D6D"},"gradient":{"start":"#14070A","end":"#3A0D18","orientation":"diagonal","opacity":1.0},"transparency":0.0,"blur":0,"background_opacity":1.0}
 ]
 
 
@@ -255,9 +273,9 @@ class RoundedButton(tk.Canvas):
 
         self.hover_bg=kwargs.pop("hoverbackground", CARD2); self.font=kwargs.pop("font", FONT_SMALL)
 
-        self.radius=kwargs.pop("radius",12); self.text=text; self.icon=icon or ""
+        self.radius=kwargs.pop("radius",14); self.text=text; self.icon=icon or ""
 
-        kwargs.setdefault("height",36); kwargs.setdefault("width",160)
+        kwargs.setdefault("height",38); kwargs.setdefault("width",172)
 
         super().__init__(master, highlightthickness=0, bd=0, relief="flat", bg=self.bg_color, cursor="hand2", **kwargs)
 
@@ -297,7 +315,7 @@ class RoundedButton(tk.Canvas):
 
         self._rounded_rect(1,1,w-1,h-1,self.radius,fill=fill,outline=outline,width=1)
 
-        self.create_text(12,h//2,text=self._format_text(),fill=fg,font=self.font,anchor="w")
+        self.create_text(w//2,h//2,text=self._format_text(),fill=fg,font=self.font,anchor="center",width=max(1,w-24))
 
 
 
@@ -469,35 +487,83 @@ class App(tk.Tk):
 
 
 
+def _clamp_byte(v):
+    try: return max(0,min(255,int(round(float(v)))))
+    except Exception: return 0
+
+
 def _parse_color(value):
-
-    if not isinstance(value,str) or len(value)>40: return None
-
+    if not isinstance(value,str) or len(value)>48: return None
     s=value.strip(); m=re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})",s)
-
     if m:
-
-        h=m.group(1); h="".join(c+c for c in h) if len(h)<=4 else h; return (int(h[0:2],16),int(h[2:4],16),int(h[4:6],16))
-
+        h=m.group(1); h="".join(c+c for c in h) if len(h)<=4 else h
+        return (int(h[0:2],16),int(h[2:4],16),int(h[4:6],16))
     m=re.fullmatch(r"rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)(?:\s*[,/]\s*[\d.]+)?\s*\)",s,re.I)
-
     if m:
-
-        try: return tuple(max(0,min(255,int(float(m.group(i))))) for i in (1,2,3))
-
+        try: return tuple(_clamp_byte(m.group(i)) for i in (1,2,3))
         except Exception: return None
-
     return None
 
 
+def _parse_color_alpha(value):
+    """Return (r,g,b,a) with a in 0..1. RGB-only colors default to a=1."""
+    rgb=_parse_color(value)
+    if rgb is None: return None
+    a=1.0
+    if isinstance(value,str):
+        s=value.strip()
+        m=re.fullmatch(r"#([0-9a-fA-F]{4}|[0-9a-fA-F]{8})",s)
+        if m:
+            h=m.group(1); h="".join(c+c for c in h) if len(h)<=4 else h
+            a=int(h[6:8],16)/255.0
+        m=re.fullmatch(r"rgba?\(\s*[\d.]+\s*[, ]\s*[\d.]+\s*[, ]\s*[\d.]+\s*[,/]\s*([\d.]+)\s*\)",s,re.I)
+        if m:
+            try: a=max(0.0,min(1.0,float(m.group(1))))
+            except Exception: a=1.0
+    return (rgb[0],rgb[1],rgb[2],a)
+
 
 def _mix(c,to,t):
+    t=max(0.0,min(1.0,float(t)))
+    return tuple(_clamp_byte(c[i]+(to[i]-c[i])*t) for i in range(3))
 
-    return tuple(int(c[i]+(to[i]-c[i])*t) for i in range(3))
+
+def _hex(c):
+    return "#%02X%02X%02X"%(_clamp_byte(c[0]),_clamp_byte(c[1]),_clamp_byte(c[2]))
 
 
+def _luminance(c):
+    def ch(v):
+        v=_clamp_byte(v)/255.0
+        return v/12.92 if v<=0.03928 else ((v+0.055)/1.055)**2.4
+    return 0.2126*ch(c[0])+0.7152*ch(c[1])+0.0722*ch(c[2])
 
-def _hex(c): return "#%02X%02X%02X"%(c[0],c[1],c[2])
+
+def _contrast_ratio(a,b):
+    la=_luminance(a); lb=_luminance(b); hi=max(la,lb); lo=min(la,lb)
+    return (hi+0.05)/(lo+0.05)
+
+
+def _contrast_text(bg,prefer_light=(244,242,255),prefer_dark=(9,9,16)):
+    bg=_parse_color(bg) if isinstance(bg,str) else bg
+    if bg is None: bg=(0x12,0x14,0x1A)
+    return _hex(prefer_light if _contrast_ratio(bg,prefer_light)>=_contrast_ratio(bg,prefer_dark) else prefer_dark)
+
+
+def _ensure_contrast(fg,bg,min_ratio=4.5):
+    fg=_parse_color(fg) if isinstance(fg,str) else fg
+    bg=_parse_color(bg) if isinstance(bg,str) else bg
+    if fg is None or bg is None: return _contrast_text(bg or (0x12,0x14,0x1A))
+    if _contrast_ratio(fg,bg)>=min_ratio: return _hex(fg)
+    light=(244,242,255); dark=(9,9,16)
+    return _hex(light if _contrast_ratio(light,bg)>=_contrast_ratio(dark,bg) else dark)
+
+
+def _with_opacity(color,opacity,base=(0x12,0x14,0x1A)):
+    rgb=_parse_color(color) if isinstance(color,str) else color
+    if rgb is None: return _hex(base)
+    opacity=max(0.0,min(1.0,float(opacity)))
+    return _hex(_mix(base,rgb,opacity))
 
 class _ThemeMixin:
 
@@ -511,39 +577,220 @@ class _ThemeMixin:
 
         global BG,BG2,CARD,CARD2,ACCENT,ACCENT2,HILITE,FG,MUTED,DISABLED,LINE,OK,WARN,BAD
 
-        name=name or self.data.get("theme","nexus"); theme=self._find_theme(name); colors=theme.get("colors",{}) if theme else {}; defaults=BUILTIN_THEMES[0]["colors"]; c={**defaults,**colors}
-
-
+        name=name or self.data.get("theme","nexus"); theme=self._find_theme(name) or BUILTIN_THEMES[0]
+        theme_colors=theme.get("colors",{}) if isinstance(theme.get("colors"),dict) else {}
+        defaults=BUILTIN_THEMES[0]["colors"]; c={**TOKENS,**defaults,**theme_colors}
+        prev={"BG":BG,"BG2":BG2,"CARD":CARD,"CARD2":CARD2,"ACCENT":ACCENT,"ACCENT2":ACCENT2,"HILITE":HILITE,"FG":FG,"MUTED":MUTED,"DISABLED":DISABLED,"LINE":LINE,"OK":OK,"WARN":WARN,"BAD":BAD}
 
         def color(*names,fallback=None):
-
             for n in names:
+                if n in c:
+                    parsed=_parse_color(c[n])
+                    if parsed is not None: return parsed
+            return _parse_color(fallback) if isinstance(fallback,str) else fallback
 
-                if n in c and _parse_color(c[n]): return _parse_color(c[n])
+        base=color("base","background","bg","color-bg",fallback=defaults["base"]) or _parse_color(defaults["base"])
+        card=color("card","surface","color-solid",fallback=defaults["card"]) or _parse_color(defaults["card"])
+        raised=color("card2","raised","color-solid-raised",fallback=defaults["card2"]) or _parse_color(defaults["card2"])
+        accent=color("accent","color-accent",fallback=defaults["accent"]) or _parse_color(defaults["accent"])
+        accent2=color("accent2","hover","color-accent-hover",fallback=_hex(_mix(accent,(255,255,255),0.18))) or _mix(accent,(255,255,255),0.18)
+        text=color("text","fg","color-text",fallback=defaults["text"]) or _parse_color(defaults["text"])
+        muted=color("muted","color-text-2",fallback=defaults["muted"]) or _parse_color(defaults["muted"])
+        line=color("line","line-strong",fallback=defaults["line"]) or _parse_color(defaults["line"])
+        ok=color("ok","color-ok",fallback=defaults["ok"]) or _parse_color(defaults["ok"])
+        warn=color("warn","color-warn",fallback=defaults["warn"]) or _parse_color(defaults["warn"])
+        bad=color("danger","bad","color-danger",fallback=defaults["danger"]) or _parse_color(defaults["danger"])
 
-            return _parse_color(fallback) if fallback else None
+        def num(key,default,lo=0.0,hi=1.0):
+            try: return max(lo,min(hi,float(theme.get(key,default))))
+            except Exception: return default
 
+        transparency=num("transparency",0.0,0.0,0.8); background_opacity=num("background_opacity",1.0,0.1,1.0)
+        card_opacity=num("card_opacity",1.0,0.25,1.0); window_alpha=num("window_alpha",1.0-transparency,0.2,1.0)
+        try: blur=max(0,min(24,int(theme.get("blur",0) or 0)))
+        except Exception: blur=0
 
+        # Keep text readable even with custom colors.
+        base_hex=_hex(base); card_hex=_with_opacity(card,card_opacity,base); raised_hex=_with_opacity(raised,card_opacity,base)
+        text_hex=_ensure_contrast(text,base_hex); muted_hex=_ensure_contrast(muted,base_hex,3.0); accent_hex=_hex(accent)
+        BG=base_hex; BG2=_hex(_mix(base,(255,255,255),0.045)); CARD=card_hex; CARD2=raised_hex
+        ACCENT=accent_hex; ACCENT2=_hex(accent2); HILITE=_hex(_mix(accent,(255,255,255),0.55)); FG=text_hex; MUTED=muted_hex
+        DISABLED=_ensure_contrast(_mix(muted,(0,0,0),0.35),base_hex,2.2); LINE=_hex(line); OK=_hex(ok); WARN=_hex(warn); BAD=_hex(bad)
 
-        base=color("base","background","bg","color-bg",fallback=defaults["base"]); card=color("card","surface","color-solid",fallback=defaults["card"]); raised=color("card2","raised","color-solid-raised",fallback=defaults["card2"]); accent=color("accent","color-accent",fallback=defaults["accent"]); accent2=color("accent2","hover","color-accent-hover",fallback=_mix(accent,(255,255,255),0.18)); text=color("text","fg","color-text",fallback=defaults["text"]); muted=color("muted","color-text-2",fallback=defaults["muted"]); line=color("line","line-strong",fallback=defaults["line"]); ok=color("ok","color-ok",fallback=defaults["ok"]); warn=color("warn","color-warn",fallback=defaults["warn"]); bad=color("danger","bad","color-danger",fallback=defaults["danger"])
-
-
-
-        BG=_hex(base); BG2=_hex(_mix(base,(255,255,255),0.04)); CARD=_hex(card); CARD2=_hex(raised); ACCENT=_hex(accent); ACCENT2=_hex(accent2); HILITE=_hex(_mix(accent,(255,255,255),0.55)); FG=_hex(text); MUTED=_hex(muted); DISABLED=_hex(_mix(muted,(0,0,0),0.35)); LINE=_hex(line); OK=_hex(ok); WARN=_hex(warn); BAD=_hex(bad)
-
-
+        self._theme=theme; self._theme_name=name; self._transparency=transparency; self._background_opacity=background_opacity
+        self._window_alpha=window_alpha; self._blur=blur; self._gradient=theme.get("gradient") if isinstance(theme.get("gradient"),dict) else None
+        _bg_image=theme.get("background_image") or theme.get("background"); self._background_image=_bg_image if isinstance(_bg_image,str) and _bg_image else None
+        self._on_accent=_contrast_text(accent_hex); self._palette={"BG":BG,"BG2":BG2,"CARD":CARD,"CARD2":CARD2,"ACCENT":ACCENT,"ACCENT2":ACCENT2,"HILITE":HILITE,"FG":FG,"MUTED":MUTED,"DISABLED":DISABLED,"LINE":LINE,"OK":OK,"WARN":WARN,"BAD":BAD}
+        self._prev_palette=prev
 
         try: self.configure(bg=BG)
-
         except Exception as e: _log_setup("theme configure failed: %s" % e)
 
-        self._apply_titlebar_color(BG,FG,LINE)
+        self._apply_window_palette(); self._apply_window_transparency(window_alpha)
 
         for w in (getattr(self,"side",None),getattr(self,"main",None),getattr(self,"content",None),getattr(self,"_cv",None)):
-
             try: w.configure(bg=BG2 if w is getattr(self,"side",None) else BG)
+            except Exception as e: _log_setup("theme widget configure failed: %s" % e)
 
-            except Exception: pass
+        try: self._apply_background()
+        except Exception as e: _log_setup("theme background failed: %s" % e)
+
+        self._apply_titlebar_color(BG,FG,LINE)
+        self._recolor_tree(self,prev,self._palette)
+
+    def _apply_window_palette(self):
+        try:
+            self.tk_setPalette(background=BG,foreground=FG,activeBackground=ACCENT2,activeForeground=FG,
+                               highlightBackground=LINE,highlightColor=ACCENT,insertBackground=ACCENT,
+                               selectBackground=ACCENT,selectForeground=FG,troughColor=CARD2,disabledForeground=DISABLED)
+        except Exception as e: _log_setup("tk palette failed: %s" % e)
+        for pattern,value in (("*background",BG),("*foreground",FG),("*activeBackground",ACCENT2),("*activeForeground",FG),
+                              ("*highlightBackground",LINE),("*highlightColor",ACCENT),("*insertBackground",ACCENT),
+                              ("*selectBackground",ACCENT),("*selectForeground",FG),("*disabledForeground",DISABLED),
+                              ("*Menu*background",CARD),("*Menu*foreground",FG),("*Menu*activeBackground",ACCENT),
+                              ("*Menu*activeForeground",_contrast_text(ACCENT)),("*Menu*selectColor",ACCENT),
+                              ("*Dialog*background",CARD),("*Dialog*foreground",FG),("*Toplevel*background",BG),
+                              ("*Entry*background",CARD),("*Entry*foreground",FG),("*Entry*insertBackground",ACCENT),
+                              ("*Button*background",CARD2),("*Button*foreground",FG),("*Button*activeBackground",ACCENT),
+                              ("*Button*activeForeground",_contrast_text(ACCENT))):
+            try: self.option_add(pattern,value)
+            except Exception as e: _log_setup("theme option failed %s: %s" % (pattern,e))
+
+    def _apply_window_transparency(self,alpha):
+        try:
+            alpha=max(0.2,min(1.0,float(alpha))); self.wm_attributes("-alpha",alpha); return True
+        except Exception as e:
+            _log_setup("window transparency failed: %s" % e); return False
+
+    def _apply_background(self):
+        main=getattr(self,"main",None)
+        if main is None or not main.winfo_exists(): return
+        canvas=getattr(self,"_bg_canvas",None)
+        if canvas is None or not canvas.winfo_exists():
+            canvas=tk.Canvas(main,highlightthickness=0,bd=0,bg=BG); canvas.place(x=0,y=0,relwidth=1,relheight=1); canvas.lower(); self._bg_canvas=canvas
+            canvas.bind("<Configure>",lambda e:self._redraw_background())
+        self._redraw_background()
+
+    def _redraw_background(self):
+        canvas=getattr(self,"_bg_canvas",None)
+        if canvas is None or not canvas.winfo_exists(): return
+        try:
+            w=max(1,canvas.winfo_width()); h=max(1,canvas.winfo_height()); canvas.delete("all"); canvas.configure(bg=BG)
+            grad=self._gradient or {}
+            if self._gradient:
+                start=_parse_color(grad.get("start",BG)) or _parse_color(BG); end=_parse_color(grad.get("end",CARD)) or _parse_color(CARD)
+                opacity=max(0.0,min(1.0,float(grad.get("opacity",1.0))))
+                if opacity<1.0:
+                    base=_parse_color(BG) or start; start=_mix(base,start,opacity); end=_mix(base,end,opacity)
+                self._draw_gradient(canvas,start,end,w,h,str(grad.get("orientation","vertical")).lower())
+            image=self._resolve_background_image()
+            if image is not None:
+                self._bg_photo=image; canvas.create_image(w//2,h//2,image=image,anchor="center",tags="background-image")
+            if image is not None: canvas.lower("background-image")
+        except Exception as e: _log_setup("background redraw failed: %s" % e)
+
+    def _draw_gradient(self,canvas,start,end,w,h,orientation="vertical"):
+        steps=max(8,min(256,max(w,h)//2))
+        for i in range(steps):
+            t=i/(steps-1) if steps>1 else 0.0; color=_hex(_mix(start,end,t)); tag="nexus-gradient"
+            if orientation=="horizontal":
+                canvas.create_rectangle(int(i*w/steps),0,int((i+1)*w/steps)+1,h,outline="",fill=color,tags=tag)
+            elif orientation in ("diagonal","diag","45"):
+                canvas.create_rectangle(int(i*w/steps),int(i*h/steps),int((i+1)*w/steps)+1,int((i+1)*h/steps)+1,outline="",fill=color,tags=tag)
+            else:
+                canvas.create_rectangle(0,int(i*h/steps),w,int((i+1)*h/steps)+1,outline="",fill=color,tags=tag)
+        canvas.tag_lower("nexus-gradient")
+
+    def _resolve_background_image(self):
+        path=self._background_image
+        if not path: return None
+        if not os.path.isabs(path):
+            theme_dir=os.path.dirname(getattr(self._theme,'_path',os.path.join(THEMES_DIR,self._theme_name or 'nexus')))
+            candidates=[path,os.path.join(HERE,path),os.path.join(THEMES_DIR,self._theme_name or "nexus",path)]
+            if isinstance(self._theme,dict):
+                root=self._theme.get('_root')
+                if root: candidates.insert(0,os.path.join(root,path))
+            path=next((p for p in candidates if os.path.exists(p)),path)
+        if not os.path.exists(path): _log_setup("background image missing: %s" % path); return None
+        return self._load_photo(path,max_size=(max(1,self._bg_canvas.winfo_width()),max(1,self._bg_canvas.winfo_height())),blur=self._blur,opacity=self._background_opacity)
+
+    def _load_photo(self,path,max_size=None,blur=0,opacity=1.0):
+        try:
+            try:
+                from PIL import Image,ImageTk
+            except Exception:
+                Image=None; ImageTk=None
+            if Image is not None and ImageTk is not None:
+                with Image.open(path) as im:
+                    im=im.convert("RGBA")
+                    if max_size:
+                        im.thumbnail(max_size,Image.LANCZOS)
+                    if blur:
+                        from PIL import ImageFilter
+                        im=im.filter(ImageFilter.GaussianBlur(radius=blur))
+                    if opacity<1.0:
+                        alpha=im.getchannel("A").point(lambda a:int(a*max(0.0,min(1.0,opacity))))
+                        im.putalpha(alpha)
+                    return ImageTk.PhotoImage(im)
+            photo=tk.PhotoImage(file=path)
+            if max_size:
+                iw=photo.width(); ih=photo.height(); scale=max(1,int(max(iw/max_size[0],ih/max_size[1])))
+                if scale>1: photo=photo.subsample(scale,scale)
+            if blur: photo=self._blur_photo(photo,blur)
+            return photo
+        except Exception as e:
+            _log_setup("image load failed %s: %s" % (path,e)); return None
+
+    def _blur_photo(self,photo,radius):
+        try:
+            w=photo.width(); h=photo.height(); radius=max(1,int(radius)); src=[[photo.get(x,y) for x in range(w)] for y in range(h)]
+            def rgb(v):
+                p=_parse_color(v) if isinstance(v,str) else v
+                return p or (0,0,0)
+            out=tk.PhotoImage(width=w,height=h)
+            for y in range(h):
+                row=[]
+                for x in range(w):
+                    vals=[]
+                    for yy in range(max(0,y-radius),min(h,y+radius+1)):
+                        for xx in range(max(0,x-radius),min(w,x+radius+1)):
+                            vals.append(rgb(src[yy][xx]))
+                    n=len(vals) or 1; r=sum(v[0] for v in vals)//n; g=sum(v[1] for v in vals)//n; b=sum(v[2] for v in vals)//n
+                    row.append("#%02X%02X%02X"%(_clamp_byte(r),_clamp_byte(g),_clamp_byte(b)))
+                out.put("{"+" ".join(row)+"}",to=(0,y))
+            return out
+        except Exception as e:
+            _log_setup("blur failed: %s" % e); return photo
+
+    def _recolor_tree(self,widget,old,new,_depth=0):
+        if widget is None or _depth>32: return
+        oldmap={}
+        for key,value in (old or {}).items():
+            p=_parse_color(value)
+            if p is not None: oldmap[_hex(p).upper()]=new.get(key,value)
+        for known in ("#12141A","#181C24","#1C2029","#222835","#2A3040","#1685FF","#4AA3FF","#8CC7FF","#F4F2FF","#A5A3B8","#666579","#22D3A6","#F5B94C","#F87171"):
+            oldmap.setdefault(known.upper(),new.get("BG",BG))
+        opts=("bg","background","fg","foreground","activebackground","activeforeground","highlightbackground","highlightcolor","insertbackground","disabledforeground","readonlybackground","selectbackground","selectforeground","fieldbackground","troughcolor","bordercolor","arrowcolor","selectcolor")
+        try:
+            for opt in opts:
+                try: value=widget.cget(opt)
+                except tk.TclError: continue
+                if not isinstance(value,str) or not value.startswith("#"): continue
+                p=_parse_color(value)
+                if p is None: continue
+                replacement=oldmap.get(_hex(p).upper())
+                if replacement and str(replacement).upper()!=value.upper():
+                    try: widget.configure(**{opt:replacement})
+                    except Exception as e: _log_setup("recolor configure failed %s.%s: %s" % (type(widget).__name__,opt,e))
+        except Exception as e: _log_setup("recolor widget failed: %s" % e)
+        if isinstance(widget,RoundedButton):
+            try:
+                widget.bg_color=oldmap.get(_hex(_parse_color(widget.bg_color) or (0,0,0)).upper(),widget.bg_color)
+                widget.fg_color=_ensure_contrast(widget.fg_color,widget.bg_color); widget.hover_bg=_hex(_mix(_parse_color(widget.bg_color) or _parse_color(CARD2),_parse_color(ACCENT) or _parse_color(ACCENT2),0.16)); widget._draw()
+            except Exception as e: _log_setup("rounded recolor failed: %s" % e)
+        try: children=widget.winfo_children()
+        except Exception as e: _log_setup("widget children failed: %s" % e); children=[]
+        for child in children: self._recolor_tree(child,old,new,_depth+1)
 
 
 
@@ -593,6 +840,24 @@ class _ThemeMixin:
 
 
 
+    def _normalize_theme(self,theme,root=None,path=None):
+        if not isinstance(theme,dict): return None
+        try:
+            if int(theme.get("format",1) or 1)!=1: return None
+        except Exception: return None
+        colors=dict(theme.get("colors") or {}) if isinstance(theme.get("colors"),dict) else {}
+        for key in ("base","accent","accent2","card","card2","text","fg","muted","line","ok","warn","danger","bad","background","surface","raised"):
+            if key in theme and _parse_color(theme[key]) is not None: colors.setdefault(key,theme[key])
+        if "danger" in colors and "bad" not in colors: colors["bad"]=colors["danger"]
+        if "fg" in colors and "text" not in colors: colors["text"]=colors["fg"]
+        if "bg" in colors and "base" not in colors: colors["base"]=colors["bg"]
+        name=str(theme.get("name") or theme.get("id") or "Custom Theme").strip() or "Custom Theme"
+        tid=re.sub(r"[^A-Za-z0-9._-]+","-",str(theme.get("id") or name).strip().lower()).strip(".-") or "theme"
+        out={**theme,"format":1,"id":tid,"name":name,"colors":colors}
+        if root: out["_root"]=root
+        if path: out["_path"]=path
+        return out
+
     def _load_theme_packs(self):
 
 
@@ -611,9 +876,15 @@ class _ThemeMixin:
 
                     if data.get("format",1)!=1: continue
 
-                    for theme in data.get("themes",[]):
+                    themes=data.get("themes",[]); themes=themes if isinstance(themes,list) else []
 
-                        if isinstance(theme,dict) and theme.get("id") and theme.get("name"): packs.append(theme)
+                    if not themes and (data.get("id") or data.get("name") or data.get("colors") or data.get("base") or data.get("accent")): themes=[data]
+
+                    for theme in themes:
+
+                        norm=self._normalize_theme(theme,root=root,path=os.path.join(root,"theme.json"))
+
+                        if norm is not None: packs.append(norm)
 
                 except Exception as e: _log_setup("theme pack load failed: %s" % e)
 
@@ -639,9 +910,15 @@ class _ThemeMixin:
 
         if not source:
 
-            z=filedialog.askopenfilename(title="Choose theme pack zip",filetypes=[("Theme packs","*.zip")])
+            z=filedialog.askopenfilename(title="Choose theme pack",filetypes=[("Theme packs","*.zip *.json"),("Theme packs","*.zip"),("JSON theme","*.json")])
 
             if not z: return
+
+            if z.lower().endswith(".json"):
+
+                try: self._import_theme_json(z); self.show("themes"); return
+
+                except Exception as e: _log_setup("theme json import failed: %s" % e); messagebox.showwarning("Theme","Invalid theme JSON: %s"%e); return
 
             with tempfile.TemporaryDirectory() as tmp:
 
@@ -651,13 +928,15 @@ class _ThemeMixin:
 
                         for member in zf.namelist():
 
-                            if member.startswith("/") or ".." in member.replace("\\","/").split("/"): raise ValueError("unsafe zip path")
+                            norm=member.replace("\\","/")
+
+                            if norm.startswith("/") or os.path.isabs(member) or ".." in norm.split("/") or re.match(r"^[A-Za-z]:",norm): raise ValueError("unsafe zip path")
 
                         zf.extractall(tmp)
 
                     self._install_theme_pack(tmp)
 
-                except Exception as e: messagebox.showwarning("Theme","Invalid theme pack: %s"%e); return
+                except Exception as e: _log_setup("theme pack invalid: %s" % e); messagebox.showwarning("Theme","Invalid theme pack: %s"%e); return
 
         else: self._install_theme_pack(source)
 
@@ -683,15 +962,136 @@ class _ThemeMixin:
 
         with open(os.path.join(found,"theme.json"),encoding="utf-8") as f: data=json.load(f)
 
-        if data.get("format",1)!=1 or not isinstance(data.get("themes"),list): raise ValueError("format must be 1 with themes list")
+        if not isinstance(data,dict) or int(data.get("format",1) or 1)!=1: raise ValueError("format must be 1")
 
-        name=re.sub(r"[^A-Za-z0-9._ -]+","",str(data.get("name","theme"))).strip() or "theme"; dest=os.path.join(THEMES_DIR,name); os.makedirs(THEMES_DIR,exist_ok=True)
+        themes=data.get("themes",[]); themes=themes if isinstance(themes,list) else []
 
-        if os.path.exists(dest): shutil.rmtree(dest)
+        if not themes and (data.get("id") or data.get("name") or data.get("colors") or data.get("base") or data.get("accent")): themes=[data]
 
-        shutil.copytree(found,dest); messagebox.showinfo("Theme","Installed %s"%name)
+        if not themes: raise ValueError("format must be 1 with themes list or a single theme")
+
+        raw_name=str(data.get("name") or data.get("id") or (themes[0].get("name") if isinstance(themes[0],dict) else "theme") or "theme")
+
+        name=re.sub(r"[^A-Za-z0-9._ -]+","",raw_name).strip() or "theme"; dest=os.path.join(THEMES_DIR,name); os.makedirs(THEMES_DIR,exist_ok=True)
+
+        tmp=tempfile.mkdtemp(prefix=".nexus-theme-",dir=THEMES_DIR)
+
+        try:
+
+            shutil.copytree(found,tmp,dirs_exist_ok=True)
+
+            norm={**data,"format":1}; norm["themes"]=[t for t in themes if isinstance(t,dict)]
+
+            if not _atomic_json(os.path.join(tmp,"theme.json"),norm): raise IOError("could not write theme.json")
+
+            if os.path.exists(dest):
+
+                backup=dest+".bak"
+
+                if os.path.exists(backup): shutil.rmtree(backup,ignore_errors=True)
+
+                shutil.copytree(dest,backup); shutil.rmtree(dest)
+
+            shutil.move(tmp,dest); tmp=None; _log_setup("installed theme pack %s" % name); messagebox.showinfo("Theme","Installed %s"%name); return dest
+
+        finally:
+
+            if tmp and os.path.exists(tmp): shutil.rmtree(tmp,ignore_errors=True)
 
 
+
+    def _import_theme_json(self,source):
+        with open(source,encoding="utf-8") as f: data=json.load(f)
+        if not isinstance(data,dict) or int(data.get("format",1) or 1)!=1: raise ValueError("format must be 1")
+        with tempfile.TemporaryDirectory() as tmp:
+            src_dir=os.path.dirname(os.path.abspath(source)); refs=[t for t in data.get("themes",[]) if isinstance(t,dict)] if isinstance(data.get("themes"),list) else [data]
+            for theme in refs:
+                img=theme.get("background_image") or theme.get("background")
+                if isinstance(img,str) and img and not os.path.isabs(img):
+                    candidate=os.path.normpath(os.path.join(src_dir,img))
+                    try: inside=os.path.commonpath([src_dir,candidate])==src_dir
+                    except Exception: inside=False
+                    if inside and os.path.exists(candidate):
+                        dest=os.path.join(tmp,os.path.basename(img))
+                        if not os.path.exists(dest): shutil.copy2(candidate,dest)
+                        theme["background_image"]=os.path.basename(img)
+            with open(os.path.join(tmp,"theme.json"),"w",encoding="utf-8") as f: json.dump(data,f,ensure_ascii=False,indent=2)
+            return self._install_theme_pack(tmp)
+
+    def _export_theme(self):
+        theme=self._find_theme(self.data.get("theme","nexus")); name=str(theme.get("name") or theme.get("id") or "theme")
+        source=filedialog.asksaveasfilename(title="Export theme JSON",defaultextension=".json",initialfile=re.sub(r"[^A-Za-z0-9._ -]+","","theme-"+name)+".json",filetypes=[("JSON theme","*.json")])
+        if not source: return False
+        pack={k:v for k,v in theme.items() if not k.startswith("_")}; pack["format"]=1
+        pack={"format":1,"name":name,"id":theme.get("id","theme"),"themes":[{k:v for k,v in pack.items() if k!="themes"}]}
+        if not _atomic_json(source,pack): raise IOError("could not write %s"%source)
+        messagebox.showinfo("Theme","Exported %s"%source); return True
+
+    def _save_custom_theme(self,theme,name=None):
+        theme=dict(theme); name=str(name or theme.get("name") or "Custom Theme").strip() or "Custom Theme"
+        tid=re.sub(r"[^A-Za-z0-9._-]+","-",str(theme.get("id") or name).lower()).strip(".-") or "theme"
+        dest=os.path.join(THEMES_DIR,name); os.makedirs(dest,exist_ok=True); theme.update({"format":1,"id":tid,"name":name})
+        pack={"format":1,"name":name,"id":tid,"themes":[{k:v for k,v in theme.items() if not k.startswith("_")}]}
+        if not _atomic_json(os.path.join(dest,"theme.json"),pack): raise IOError("could not save theme")
+        return os.path.join(dest,"theme.json")
+
+    def _extract_palette_from_image(self,source):
+        pixels=[]; max_size=(72,72)
+        try:
+            try:
+                from PIL import Image
+            except Exception:
+                Image=None
+            if Image is not None:
+                with Image.open(source) as im:
+                    im=im.convert("RGBA"); im.thumbnail(max_size,Image.LANCZOS)
+                    for r,g,b,a in im.getdata():
+                        if a>=32: pixels.append((_clamp_byte(r),_clamp_byte(g),_clamp_byte(b)))
+            else:
+                photo=self._load_photo(source,max_size=max_size)
+                if photo is None: raise ValueError("image format requires Pillow; PNG works without it")
+                w=photo.width(); h=photo.height()
+                for y in range(h):
+                    for x in range(w):
+                        raw=photo.get(x,y)
+                        if isinstance(raw,str): p=_parse_color(raw)
+                        else: p=tuple(_clamp_byte(raw[i]) for i in range(3)) if len(raw)>=3 else None
+                        if p is not None: pixels.append(p)
+        except Exception as e:
+            _log_setup("palette extraction failed %s: %s" % (source,e)); raise
+        if not pixels: raise ValueError("no readable pixels in image")
+        avg=tuple(_clamp_byte(sum(p[i] for p in pixels)/len(pixels)) for i in range(3))
+        darkest=min(pixels,key=_luminance); lightest=max(pixels,key=_luminance)
+        def score(p):
+            mx=max(p); mn=min(p); sat=(mx-mn)/(mx or 1); return sat*(1.0-abs(_luminance(p)-0.5))+0.15*(mx/255.0)
+        accent=max(pixels,key=score); base=_hex(_mix(avg,(9,9,16),0.72)); card=_hex(_mix(_parse_color(base),(255,255,255),0.055)); card2=_hex(_mix(_parse_color(base),(255,255,255),0.09))
+        text=_contrast_text(base); muted=_ensure_contrast(_mix(_parse_color(text),_parse_color(base),0.45),_parse_color(base),3.0); accent_hex=_hex(accent)
+        return {"base":base,"card":card,"card2":card2,"accent":accent_hex,"accent2":_hex(_mix(accent,(255,255,255),0.18)),
+                "text":text,"muted":muted,"line":_hex(_mix(_parse_color(base),_parse_color(text),0.16)),
+                "ok":"#22D3A6","warn":"#F5B94C","danger":"#F87171","average":_hex(avg),"darkest":_hex(darkest),"lightest":_hex(lightest)}
+
+    def _create_theme_from_image(self,source,name=None,apply=True):
+        ext=os.path.splitext(source)[1].lower()
+        if ext not in (".jpg",".jpeg",".png",".webp"): raise ValueError("background image must be JPG, PNG, or WebP")
+        colors=self._extract_palette_from_image(source); base=_parse_color(colors["base"]); accent=_parse_color(colors["accent"])
+        name=str(name or "Image Theme").strip() or "Image Theme"; tid=re.sub(r"[^A-Za-z0-9._-]+","-",name.lower()).strip(".-") or "image-theme"
+        dest=os.path.join(THEMES_DIR,name); os.makedirs(dest,exist_ok=True); image_name="background"+ext; image_dest=os.path.join(dest,image_name)
+        if not _atomic_copy(source,image_dest): raise IOError("could not copy background image")
+        public={k:v for k,v in colors.items() if k in ("base","card","card2","accent","accent2","text","muted","line","ok","warn","danger")}
+        theme={"format":1,"id":tid,"name":name,"colors":public,"background_image":image_name,
+               "gradient":{"start":_hex(_mix(base,accent,0.06)),"end":_hex(_mix(base,accent,0.16)),"orientation":"diagonal","opacity":1.0},
+               "transparency":0.0,"window_alpha":1.0,"background_opacity":1.0,"card_opacity":0.96,"blur":0,"custom_colors":public}
+        path=self._save_custom_theme(theme,name)
+        if apply: self._apply_theme_by_name(tid)
+        return {"path":path,"theme":theme,"image":image_dest}
+
+    def _set_background_image(self,source=None,name=None):
+        source=source or filedialog.askopenfilename(title="Choose background image",filetypes=[("Images","*.jpg *.jpeg *.png *.webp"),("JPEG","*.jpg *.jpeg"),("PNG","*.png"),("WebP","*.webp")])
+        if not source: return None
+        result=self._create_theme_from_image(source,name=name or "Image Theme",apply=True); messagebox.showinfo("Theme","Created and applied image theme"); return result
+
+    def _generate_theme_from_image(self,source,name=None,apply=True):
+        return self._create_theme_from_image(source,name=name,apply=apply)
 
     def _profile_snapshot(self,name):
         return {"id":name, "name":name, "created":int(time.time()), "data":dict(self.data)}
@@ -874,13 +1274,14 @@ class _ThemeMixin:
 
         try: s.theme_use("clam")
 
-        except Exception: pass
+        except Exception as e: _log_setup("theme_use clam failed: %s" % e)
 
         s.configure(".",background=BG,foreground=FG,fieldbackground=CARD,font=FONT)
 
         s.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=FG,arrowcolor=MUTED,bordercolor=LINE)
 
         s.configure("TScale",background=ACCENT,troughcolor=CARD2,bordercolor=CARD2,lightcolor=ACCENT,darkcolor=ACCENT)
+        s.configure("Horizontal.TScale",background=ACCENT,troughcolor=CARD2,bordercolor=CARD2,lightcolor=ACCENT,darkcolor=ACCENT,sliderlength=22,sliderthickness=18)
 
 
 
@@ -892,11 +1293,11 @@ class _ThemeMixin:
 
 
 
-        s.configure("TButton",background=CARD2,foreground=FG,bordercolor=LINE,focuscolor=ACCENT,relief="flat",padding=8,font=FONT_SMALL)
+        s.configure("TButton",background=CARD2,foreground=FG,bordercolor=LINE,focuscolor=ACCENT,relief="flat",padding=(12,8),font=FONT_SMALL)
 
 
 
-        s.map("TButton",background=[("active",ACCENT)],foreground=[("active",FG)])
+        s.map("TButton",background=[("active",ACCENT2),("!disabled",CARD2)],foreground=[("active",_contrast_text(ACCENT2)),("disabled",DISABLED)],relief=[("pressed","flat")])
 
 
 
@@ -984,7 +1385,7 @@ class _ThemeMixin:
 
         tk.Label(logo,text="♪",bg=ACCENT,fg=FG,font=("Segoe UI",16,"bold"),width=3,height=1).pack(side="left")
 
-        lt=tk.Frame(logo,bg=BG2); lt.pack(side="left",padx=8)
+        lt=tk.Frame(logo,bg=BG2); lt.pack(side="left",padx=12)
 
         tk.Label(lt,text="NEXUS",bg=BG2,fg=FG,font=("Segoe UI",12,"bold")).pack(anchor="w")
 
@@ -1022,7 +1423,7 @@ class _ThemeMixin:
 
                   activebackground=ACCENT2,cursor="hand2",command=lambda:__import__("webbrowser").open("https://buymeacoffee.com/whovswho80g")).pack(fill="x",pady=(0,8),ipady=5)
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.6.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
         tk.Label(bot,text="● System ready",bg=BG2,fg=OK,font=("Segoe UI",8)).pack(anchor="w",pady=(2,0))
 
@@ -1040,7 +1441,7 @@ class _ThemeMixin:
 
         self.status=tk.Label(top,text="● Playing",bg=CARD,fg=OK,font=("Segoe UI",10,"bold"),padx=10,pady=4); self.status.pack(side="right")
 
-        tk.Button(top,text="⚙ Settings",bg=CARD,fg=FG,relief="flat",bd=0,font=("Segoe UI",10),activebackground=CARD2,command=lambda:self.show("settings"),cursor="hand2").pack(side="right",padx=8)
+        tk.Button(top,text="⚙ Settings",bg=CARD,fg=FG,relief="flat",bd=0,font=("Segoe UI",10),activebackground=CARD2,command=lambda:self.show("settings"),cursor="hand2").pack(side="right",padx=12)
 
         # search
 
@@ -1068,7 +1469,7 @@ class _ThemeMixin:
 
 
 
-        self.side=tk.Frame(self,bg=BG2,width=188); self.side.pack(side="left",fill="y"); self.side.pack_propagate(False)
+        self.side=tk.Frame(self,bg=BG2,width=216); self.side.pack(side="left",fill="y"); self.side.pack_propagate(False)
 
 
 
@@ -1080,7 +1481,7 @@ class _ThemeMixin:
 
 
 
-        lt=tk.Frame(logo,bg=BG2); lt.pack(side="left",padx=8)
+        lt=tk.Frame(logo,bg=BG2); lt.pack(side="left",padx=12)
 
 
 
@@ -1112,11 +1513,11 @@ class _ThemeMixin:
 
 
 
-            b=RoundedButton(self.side,text=label,icon=icon,command=lambda k=key:self.show(k),bg=BG2,fg=MUTED,activebackground=ACCENT,activeforeground=FG,font=FONT_SMALL,height=36,width=158)
+            b=RoundedButton(self.side,text=label,icon=icon,command=lambda k=key:self.show(k),bg=BG2,fg=MUTED,activebackground=ACCENT,activeforeground=FG,font=FONT_SMALL,height=38,width=178)
 
 
 
-            b.pack(fill="x",padx=10,pady=2); self.nav_btns[key]=b
+            b.pack(fill="x",padx=12,pady=3); self.nav_btns[key]=b
 
 
 
@@ -1144,7 +1545,7 @@ class _ThemeMixin:
 
 
 
-        tk.Label(bot,text="NEXUS AUDIO  v1.5.3",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
+        tk.Label(bot,text="NEXUS AUDIO  v1.6.0",bg=BG2,fg=DISABLED,font=("Segoe UI",8)).pack(anchor="w")
 
 
 
@@ -1160,7 +1561,7 @@ class _ThemeMixin:
 
 
 
-        top=tk.Frame(self.main,bg=BG); top.pack(fill="x",padx=18,pady=(14,8)); top.columnconfigure(1,weight=1)
+        top=tk.Frame(self.main,bg=BG); top.pack(fill="x",padx=24,pady=(18,12)); top.columnconfigure(1,weight=1)
 
 
 
@@ -1176,7 +1577,7 @@ class _ThemeMixin:
 
 
 
-        self.search.grid(row=0,column=1,sticky="ew",ipady=8); self.search.bind("<FocusIn>",self._search_focus_in); self.search.bind("<FocusOut>",self._search_focus_out); self.search.bind("<KeyRelease>",self._search_changed); self.search_query=""
+        self.search.grid(row=0,column=1,sticky="ew",ipady=9,padx=(0,10)); self.search.bind("<FocusIn>",self._search_focus_in); self.search.bind("<FocusOut>",self._search_focus_out); self.search.bind("<KeyRelease>",self._search_changed); self.search_query=""
 
 
 
@@ -1184,7 +1585,7 @@ class _ThemeMixin:
 
 
 
-        settings_btn.grid(row=0,column=2,sticky="e",padx=8)
+        settings_btn.grid(row=0,column=2,sticky="e",padx=12)
 
 
 
@@ -2096,7 +2497,7 @@ class _ThemeMixin:
         c=self.card(self.content,"ABOUT NEXUS AUDIO")
         rows=[("Application","Universal Game Music Player",None),
               ("Design identity","NEXUS AUDIO",None),
-              ("Version","1.5.3",None),
+              ("Version","1.6.0",None),
               ("Platform","Windows 10/11, Python 3, no extra pip deps",None),
               ("Engine","Windows winmm (MCI) - XInput - GetAsyncKeyState",None),
               ("Sources","Local folder 1 + local folder 2 - MP3 - optional Special track",None),
@@ -2213,15 +2614,22 @@ class _ThemeMixin:
 
 
 
-        c=self.card(self.content,"THEMES · Recompia-style packs"); current=self.data.get("theme","nexus"); packs=self._load_theme_packs()
+        c=self.card(self.content,"THEMES · centralized premium packs"); current=self.data.get("theme","nexus"); packs=self._load_theme_packs()
 
 
 
-        bar=tk.Frame(c,bg=CARD); bar.pack(fill="x",pady=(0,8)); tk.Button(bar,text="Add theme pack",bg=ACCENT,fg=FG,relief="flat",bd=0,command=self._add_theme_pack,cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Open folder",bg=CARD2,fg=FG,relief="flat",bd=0,command=self._open_theme_folder,cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Refresh",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self.show("themes"),cursor="hand2",padx=12,pady=6).pack(side="left",padx=(0,6)); tk.Button(bar,text="Reset NEXUS",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._apply_theme_by_name("nexus"),cursor="hand2",padx=12,pady=6).pack(side="left")
+        bar=tk.Frame(c,bg=CARD); bar.pack(fill="x",pady=(0,8))
+        for text,command,kind in (("Add theme pack",self._add_theme_pack,"accent"),("Import JSON",self._import_theme_json_prompt,"secondary"),
+                                  ("Export JSON",self._export_theme,"secondary"),("Create from image",self._set_background_image,"accent"),
+                                  ("Theme editor",self._open_theme_editor,"secondary"),("Open folder",self._open_theme_folder,"secondary"),
+                                  ("Refresh",lambda:self.show("themes"),"secondary"),("Reset NEXUS",lambda:self._apply_theme_by_name("nexus"),"secondary")):
+            bg=ACCENT if kind=="accent" else CARD2
+            tk.Button(bar,text=text,bg=bg,fg=_contrast_text(bg),relief="flat",bd=0,command=command,cursor="hand2",padx=12,pady=6,activebackground=ACCENT2,activeforeground=_contrast_text(ACCENT2)).pack(side="left",padx=(0,6),pady=2)
 
 
 
-        tk.Label(c,text="Folder or .zip with theme.json · format 1 · base + accent + tokens · safe paths",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w",pady=(0,8))
+        tk.Label(c,text="Folder or .zip with theme.json · single JSON themes · format 1 · base + accent + tokens · custom colors · gradient · transparency · blur · background opacity · JPG/PNG/WebP backgrounds · safe paths",
+                 bg=CARD,fg=MUTED,font=FONT_SMALL,wraplength=900,justify="left").pack(anchor="w",pady=(0,8))
 
 
 
@@ -2233,7 +2641,87 @@ class _ThemeMixin:
 
 
 
-            tid=theme.get("id","nexus"); colors=theme.get("colors",{}); cell=tk.Frame(grid,bg=CARD2,highlightbackground=ACCENT if tid==current else LINE,highlightthickness=1); cell.grid(row=i//3,column=i%3,sticky="nsew",padx=5,pady=5); tk.Label(cell,text=theme.get("name",tid),bg=CARD2,fg=FG,font=FONT_CARD).pack(anchor="w",padx=10,pady=(10,4)); tk.Label(cell,text="base %s · accent %s"%(colors.get("base",BG),colors.get("accent",ACCENT)),bg=CARD2,fg=MUTED,font=FONT_SMALL).pack(anchor="w",padx=10); tk.Button(cell,text="Apply" if tid!=current else "Applied",bg=ACCENT if tid!=current else CARD2,fg=FG,relief="flat",bd=0,command=lambda n=tid:self._apply_theme_by_name(n),cursor="hand2",padx=10,pady=5).pack(anchor="w",padx=10,pady=8)
+            tid=theme.get("id","nexus"); colors=theme.get("colors",{}); cell=tk.Frame(grid,bg=CARD2,highlightbackground=ACCENT if tid==current else LINE,highlightthickness=1); cell.grid(row=i//3,column=i%3,sticky="nsew",padx=5,pady=5); tk.Label(cell,text=theme.get("name",tid),bg=CARD2,fg=FG,font=FONT_CARD,wraplength=240,justify="left").pack(anchor="w",padx=10,pady=(10,4)); tk.Label(cell,text="base %s · accent %s"%(colors.get("base",BG),colors.get("accent",ACCENT)),bg=CARD2,fg=MUTED,font=FONT_SMALL,wraplength=240,justify="left").pack(anchor="w",padx=10); tk.Button(cell,text="Apply" if tid!=current else "Applied",bg=ACCENT if tid!=current else CARD2,fg=_contrast_text(ACCENT if tid!=current else CARD2),relief="flat",bd=0,command=lambda n=tid:self._apply_theme_by_name(n),cursor="hand2",padx=10,pady=5,activebackground=ACCENT2,activeforeground=_contrast_text(ACCENT2)).pack(anchor="w",padx=10,pady=8); tk.Button(cell,text="Edit",bg=CARD,fg=FG,relief="flat",bd=0,command=lambda t=theme:self._open_theme_editor(t),cursor="hand2",padx=10,pady=3,activebackground=CARD2,activeforeground=FG).pack(anchor="w",padx=10,pady=(0,8))
+
+
+
+    def _import_theme_json_prompt(self):
+        source=filedialog.askopenfilename(title="Import theme JSON",filetypes=[("JSON theme","*.json")])
+        if source:
+            try: self._import_theme_json(source); self.show("themes")
+            except Exception as e: _log_setup("theme json import failed: %s" % e); messagebox.showwarning("Theme","Invalid theme JSON: %s"%e)
+
+    def _preview_theme(self,preview,values):
+        for child in preview.winfo_children(): child.destroy()
+        base=_parse_color(values.get("base",BG)) or _parse_color(BG); accent=_parse_color(values.get("accent",ACCENT)) or _parse_color(ACCENT)
+        card=_parse_color(values.get("card",CARD)) or _mix(base,(255,255,255),0.05); raised=_parse_color(values.get("card2",CARD2)) or _mix(base,(255,255,255),0.09)
+        text=_ensure_contrast(values.get("text",FG),_hex(base)); muted=_ensure_contrast(values.get("muted",MUTED),_hex(base),3.0); on_accent=_contrast_text(_hex(accent))
+        grad_start=_parse_color(values.get("gradient_start",_hex(base))) or base; grad_end=_parse_color(values.get("gradient_end",_hex(card))) or card
+        preview.configure(bg=_hex(base)); side=tk.Frame(preview,bg=_hex(_mix(base,(255,255,255),0.04)),width=92); side.pack(side="left",fill="y"); side.pack_propagate(False)
+        tk.Label(side,text="♪ NEXUS",bg=_hex(_mix(base,(255,255,255),0.04)),fg=text,font=("Segoe UI",9,"bold")).pack(padx=8,pady=10)
+        for label in ("Dashboard","Library","Themes","Settings"):
+            tk.Label(side,text=label,bg=_hex(_mix(base,(255,255,255),0.04)),fg=muted,font=FONT_SMALL).pack(anchor="w",padx=8,pady=2)
+        body=tk.Frame(preview,bg=_hex(base)); body.pack(side="left",fill="both",expand=True,padx=8,pady=8)
+        # Gradient is approximated in preview; real application uses canvas gradient.
+        canvas=tk.Canvas(body,height=64,highlightthickness=0,bg=_hex(base)); canvas.pack(fill="x"); canvas.update_idletasks(); self._draw_gradient(canvas,grad_start,grad_end,max(80,canvas.winfo_width() or 240),64,values.get("gradient_orientation","diagonal"))
+        tk.Label(body,text="Now Playing",bg=_hex(base),fg=text,font=("Segoe UI",12,"bold")).pack(anchor="w",pady=(6,0)); tk.Label(body,text="Track title · album · artist",bg=_hex(base),fg=muted,font=FONT_SMALL).pack(anchor="w")
+        cardf=tk.Frame(body,bg=_hex(card),highlightbackground=_hex(_mix(base,_parse_color(text) or (244,242,255),0.16)),highlightthickness=1); cardf.pack(fill="x",pady=6); tk.Label(cardf,text="Music Library",bg=_hex(card),fg=text,font=FONT_CARD).pack(anchor="w",padx=8,pady=(6,2)); tk.Label(cardf,text="Cards, player, toolbars, menus and dialogs inherit these tokens.",bg=_hex(card),fg=muted,font=FONT_SMALL,wraplength=260,justify="left").pack(anchor="w",padx=8)
+        row=tk.Frame(cardf,bg=_hex(card)); row.pack(anchor="w",padx=8,pady=6); tk.Button(row,text="Play",bg=_hex(accent),fg=on_accent,relief="flat",bd=0,padx=10,pady=4,activebackground=_hex(_mix(accent,(255,255,255),0.18)),activeforeground=_contrast_text(_hex(_mix(accent,(255,255,255),0.18)))).pack(side="left"); tk.Button(row,text="Secondary",bg=_hex(raised),fg=text,relief="flat",bd=0,padx=10,pady=4,activebackground=_hex(_mix(raised,(255,255,255),0.08)),activeforeground=text).pack(side="left",padx=4)
+        entry=tk.Entry(cardf,bg=_hex(raised),fg=text,insertbackground=_hex(accent),relief="flat",highlightthickness=1,highlightbackground=_hex(_mix(base,(255,255,255),0.16)),highlightcolor=_hex(accent)); entry.insert(0,"Search music"); entry.pack(fill="x",padx=8,pady=(2,8))
+
+    def _open_theme_editor(self,theme=None):
+        source=theme if isinstance(theme,dict) else self._find_theme(self.data.get("theme","nexus")); colors=dict(source.get("colors") or {}); base=dict(BUILTIN_THEMES[0]["colors"]); base.update(colors)
+        win=tk.Toplevel(self); win.title("Theme editor · live preview"); win.geometry("980x680"); win.configure(bg=BG); win.transient(self)
+        try: win.iconbitmap(APP_ICO)
+        except Exception as e: _log_setup("editor icon failed: %s" % e)
+        shell=tk.Frame(win,bg=BG); shell.pack(fill="both",expand=True,padx=12,pady=12); left=tk.Frame(shell,bg=CARD,width=380); left.pack(side="left",fill="y",padx=(0,10)); left.pack_propagate(False)
+        right=tk.Frame(shell,bg=CARD,highlightbackground=LINE,highlightthickness=1); right.pack(side="left",fill="both",expand=True); tk.Label(right,text="LIVE PREVIEW",bg=CARD,fg=ACCENT,font=("Segoe UI",10,"bold")).pack(anchor="w",padx=10,pady=8); preview=tk.Frame(right,bg=BG,height=430); preview.pack(fill="both",expand=True,padx=10,pady=(0,10))
+        fields=tk.Frame(left,bg=CARD); fields.pack(fill="both",expand=True,padx=8,pady=8)
+        name_var=tk.StringVar(value=str(source.get("name","Custom Theme"))); orient_var=tk.StringVar(value=str((source.get("gradient") or {}).get("orientation","diagonal"))); image_var=tk.StringVar(value=str(source.get("background_image") or ""))
+        color_vars={}; num_vars={}
+        tk.Label(fields,text="Theme name",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w"); tk.Entry(fields,textvariable=name_var,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat").pack(fill="x",pady=(0,6))
+        # scrollable editor
+        ed_cv=tk.Canvas(fields,bg=CARD,highlightthickness=0); ed_sb=ttk.Scrollbar(fields,orient="vertical",command=ed_cv.yview); ed_cv.configure(yscrollcommand=ed_sb.set); ed_sb.pack(side="right",fill="y"); ed_cv.pack(side="left",fill="both",expand=True); editor=tk.Frame(ed_cv,bg=CARD); ed_win=ed_cv.create_window((0,0),window=editor,anchor="nw"); editor.bind("<Configure>",lambda e:ed_cv.configure(scrollregion=ed_cv.bbox("all"))); ed_cv.bind("<Configure>",lambda e:ed_cv.itemconfig(ed_win,width=e.width))
+        def row_entry(parent,label,var,hint=""):
+            r=tk.Frame(parent,bg=CARD); r.pack(fill="x",pady=3); tk.Label(r,text=label,bg=CARD,fg=MUTED,font=FONT_SMALL,width=18,anchor="w").pack(side="left"); e=tk.Entry(r,textvariable=var,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat"); e.pack(side="left",fill="x",expand=True); e.bind("<KeyRelease>",lambda ev:refresh()); e.bind("<FocusOut>",lambda ev:refresh()); return e
+        def values():
+            out={"name":name_var.get(),"base":color_vars["base"].get(),"accent":color_vars["accent"].get(),"accent2":color_vars["accent2"].get(),"card":color_vars["card"].get(),"card2":color_vars["card2"].get(),
+                 "text":color_vars["text"].get(),"muted":color_vars["muted"].get(),"line":color_vars["line"].get(),"ok":color_vars["ok"].get(),"warn":color_vars["warn"].get(),"danger":color_vars["danger"].get(),
+                 "gradient_start":color_vars["gradient_start"].get(),"gradient_end":color_vars["gradient_end"].get(),"gradient_orientation":orient_var.get(),"background_image":image_var.get()}
+            for key,var in num_vars.items(): out[key]=var.get()
+            return out
+        def refresh(*args): self._preview_theme(preview,values())
+        def choose_bg():
+            p=filedialog.askopenfilename(parent=win,title="Choose background image",filetypes=[("Images","*.jpg *.jpeg *.png *.webp")])
+            if p: image_var.set(p); refresh()
+        for key,label in (("base","Base"),("accent","Accent"),("accent2","Accent hover"),("card","Card"),("card2","Card raised"),("text","Text"),("muted","Muted"),("line","Border"),("ok","OK"),("warn","Warning"),("danger","Danger")):
+            fallback=colors.get(key,base.get(key,BG)); var=tk.StringVar(value=str(fallback)); color_vars[key]=var; row_entry(editor,label,var)
+        grad=source.get("gradient") or {}; color_vars["gradient_start"]=tk.StringVar(value=str(grad.get("start",colors.get("base",base["base"])))); color_vars["gradient_end"]=tk.StringVar(value=str(grad.get("end",colors.get("card",base["card"]))))
+        row_entry(editor,"Gradient start",color_vars["gradient_start"]); row_entry(editor,"Gradient end",color_vars["gradient_end"]); tk.Label(editor,text="Gradient orientation",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w",pady=(4,0)); om=ttk.Combobox(editor,textvariable=orient_var,values=["vertical","horizontal","diagonal"],state="readonly"); om.pack(fill="x"); om.bind("<<ComboboxSelected>>",refresh)
+        for key,label,default,lo,hi in (("transparency","Transparency",float(source.get("transparency",0.0)),0.0,0.8),("window_alpha","Window opacity",float(source.get("window_alpha",1.0)),0.2,1.0),("background_opacity","Background opacity",float(source.get("background_opacity",1.0)),0.1,1.0),("card_opacity","Card opacity",float(source.get("card_opacity",1.0)),0.25,1.0),("blur","Blur",float(source.get("blur",0.0)),0.0,24.0)):
+            var=tk.DoubleVar(value=default); num_vars[key]=var; r=tk.Frame(editor,bg=CARD); r.pack(fill="x",pady=4); tk.Label(r,text=label,bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w"); tk.Scale(r,from_=lo,to=hi,resolution=0.01 if key!="blur" else 1,orient="horizontal",variable=var,command=refresh,bg=CARD,fg=FG,troughcolor=CARD2,highlightthickness=0,bd=0).pack(fill="x")
+        tk.Label(editor,text="Background image (JPG/PNG/WebP)",bg=CARD,fg=MUTED,font=FONT_SMALL).pack(anchor="w",pady=(4,0)); imgrow=tk.Frame(editor,bg=CARD); imgrow.pack(fill="x"); e=tk.Entry(imgrow,textvariable=image_var,bg=CARD2,fg=FG,insertbackground=ACCENT,relief="flat"); e.pack(side="left",fill="x",expand=True); e.bind("<KeyRelease>",refresh); tk.Button(imgrow,text="Browse",bg=CARD2,fg=FG,relief="flat",bd=0,command=choose_bg,cursor="hand2",padx=8).pack(side="left",padx=4)
+        def build_theme():
+            v=values(); base_colors={k:v[k] for k in ("base","accent","accent2","card","card2","text","muted","line","ok","warn","danger")}; name=v["name"].strip() or "Custom Theme"; tid=re.sub(r"[^A-Za-z0-9._-]+","-",name.lower()).strip(".-") or "theme"; image=v["background_image"].strip()
+            return {"format":1,"id":tid,"name":name,"colors":base_colors,"custom_colors":base_colors,
+                    "gradient":{"start":v["gradient_start"],"end":v["gradient_end"],"orientation":v["gradient_orientation"],"opacity":1.0},
+                    "transparency":float(v["transparency"]),"window_alpha":float(v["window_alpha"]),"background_opacity":float(v["background_opacity"]),"card_opacity":float(v["card_opacity"]),"blur":int(float(v["blur"])),"background_image":image or None}
+        def save_only():
+            try:
+                theme=build_theme(); dest=os.path.join(THEMES_DIR,theme["name"]); os.makedirs(dest,exist_ok=True); image=theme.get("background_image")
+                if isinstance(image,str) and os.path.isabs(image) and os.path.exists(image) and os.path.dirname(image)!=dest:
+                    ext=os.path.splitext(image)[1].lower(); target=os.path.join(dest,"background"+ext)
+                    if _atomic_copy(image,target): theme["background_image"]=os.path.basename(target)
+                path=self._save_custom_theme(theme,theme["name"]); messagebox.showinfo("Theme","Saved %s"%path,parent=win)
+            except Exception as e: _log_setup("theme save failed: %s" % e); messagebox.showwarning("Theme","Save failed: %s"%e,parent=win)
+        def apply_theme():
+            try:
+                theme=build_theme(); save_only(); self._apply_theme_by_name(theme["id"]); win.destroy()
+            except Exception as e: _log_setup("theme apply failed: %s" % e); messagebox.showwarning("Theme","Apply failed: %s"%e,parent=win)
+        name_var.trace_add("write",refresh); bottom=tk.Frame(win,bg=BG); bottom.pack(fill="x",padx=12,pady=(0,12)); tk.Button(bottom,text="Save",bg=CARD2,fg=FG,relief="flat",bd=0,command=save_only,cursor="hand2",padx=14,pady=7,activebackground=CARD,activeforeground=FG).pack(side="left",padx=(0,6)); tk.Button(bottom,text="Save & Apply",bg=ACCENT,fg=_contrast_text(ACCENT),relief="flat",bd=0,command=apply_theme,cursor="hand2",padx=14,pady=7,activebackground=ACCENT2,activeforeground=_contrast_text(ACCENT2)).pack(side="left",padx=(0,6)); tk.Button(bottom,text="Cancel",bg=CARD2,fg=FG,relief="flat",bd=0,command=win.destroy,cursor="hand2",padx=14,pady=7,activebackground=CARD,activeforeground=FG).pack(side="right")
+        win.after(50,refresh)
+
+
 
 
 
@@ -2261,7 +2749,7 @@ class _ThemeMixin:
 
         r=tk.Frame(g,bg=CARD); r.pack(fill="x",pady=4); tk.Label(r,text="Default volume",bg=CARD,fg=MUTED,font=("Segoe UI",10)).pack(side="left")
 
-        ttk.Scale(r,from_=0,to=1000,orient="horizontal",variable=self.v_volume,style="Horizontal.TScale",length=300).pack(side="left",padx=8)
+        ttk.Scale(r,from_=0,to=1000,orient="horizontal",variable=self.v_volume,style="Horizontal.TScale",length=300).pack(side="left",padx=12)
 
         self._check(g,"On-screen overlay",self.v_overlay); self._check(g,"Auto-start at Windows logon",self.v_startup); tk.Button(g,text="Toggle overlay (F5)",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self._toggle_overlay(),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=6); tk.Button(g,text="Themes",bg=CARD2,fg=FG,relief="flat",bd=0,command=lambda:self.show("themes"),cursor="hand2",padx=10,pady=5).pack(anchor="w",pady=6)
 

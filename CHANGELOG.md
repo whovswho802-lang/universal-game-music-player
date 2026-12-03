@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.6.0
+
+- Centralized premium theme system with custom colors, gradients, transparency, blur, background opacity, and card opacity.
+- Custom background images: JPG, JPEG, PNG, WebP.
+- Automatic image palette extraction and matching theme generation.
+- JSON theme import/export; safe ZIP theme packs with JSON and image files; live preview; saved custom themes restored after restart.
+- Built-in Neon, Galaxy, Ocean, Crimson plus existing NEXUS Dark and Dusk.
+- Whole-app Tkinter theming: sidebar, toolbars, cards, buttons, player, menus, dialogs, titlebar; readable contrast.
+- TOKENS, format=1, base, accent, _ThemeMixin, _apply_theme, _style, _load_theme_packs, _apply_theme_by_name, _add_theme_pack, _install_theme_pack.
+- Fixed Windows cmd.txt atomic replace/remove race on PermissionError.
+- Fixed _atomic_write retry; no silent recolor/theme command failure.
+- _atomic_json, _atomic_copy, _backup, os.replace, fsync retained.
+- Require Python >= 3.11 for tomllib.
+- Audio/backend/playback logic unchanged.
+
 ## v1.5.5
 
 - Fix search bar placeholder mismatch and clearing.

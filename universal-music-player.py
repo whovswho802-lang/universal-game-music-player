@@ -591,10 +591,13 @@ def _read_cmd():
 
         with open(CMD_FILE,encoding="utf-8") as f: cmd=f.read().strip()
 
-        try: os.remove(CMD_FILE)
-
-        except FileNotFoundError: pass
-        except Exception as e: log("read_cmd remove error: %s" % e); return ""
+        for attempt in range(8):
+            try: os.remove(CMD_FILE); break
+            except FileNotFoundError: break
+            except PermissionError:
+                if attempt==7: log("read_cmd remove error: access denied"); return ""
+                time.sleep(0.02*(attempt+1))
+            except Exception as e: log("read_cmd remove error: %s" % e); return ""
 
     except FileNotFoundError: return ''
     except Exception as e: log('read_cmd error: %s' % e); return ''
